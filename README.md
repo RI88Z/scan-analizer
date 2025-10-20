@@ -1,93 +1,122 @@
-# ZPRP-06-skany
+# Design Proposal - Narzędzie do przeszukiwania skanów
 
+**Zespół:**
+- Aleksander Paliwoda
+- Krzysztof Wyrzykowski
+- Piotr Gierżatowicz-Sierpień
 
+---
 
-## Getting started
+## Funkcjonalności
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+Aplikacja będzie umożliwiać:
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+- Wczytanie katalogu lub zestawu plików (obrazy lub pliki PDF) - do 5 obrazów lub 10 stron
+- Przerabianie obrazów za pomocą OCR w celu rozpoznania tekstu
+- Ekstrahowanie tekstu z plików PDF
+- Przeszukiwanie znalezionego tekstu (słowa kluczowe, odpowiedzi na pytania w języku naturalnym)
+- Zapisywanie informacji o tekście znalezionym/wyekstrahowanym z plików (caching)
+- Tłumaczenie wyodrębnionego tekstu na wybrany język
 
-## Add your files
+---
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Harmonogram
 
-```
-cd existing_repo
-git remote add origin https://gitlab-stud.elka.pw.edu.pl/kwyrzyk1/zprp-06-skany.git
-git branch -M main
-git push -uf origin main
-```
+**Tydzień 1 (22-27.X)**  
+Przygotowanie środowiska i repozytorium, dogłębniejszy research, przygotowanie kontenera Dockerowego do developmentu. Przygotowanie pipeline’u CI/CD.
 
-## Integrate with your tools
+**Tydzień 2 (28.X - 3.XI)**  
+Moduł wczytywania katalogu/plików (PDF, JPG, PNG).
 
-- [ ] [Set up project integrations](https://gitlab-stud.elka.pw.edu.pl/kwyrzyk1/zprp-06-skany/-/settings/integrations)
+**Tydzień 3 (4-10.XI)**  
+Integracja narzędzia OCR. Funkcjonalny prototyp.
 
-## Collaborate with your team
+**Tydzień 4 (11-17.XI)**  
+Walidacja i normalizacja danych wejściowych, testowanie modułu wczytywania i rozpoznawania tekstu.
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+**Tydzień 5 (18-24.XI)**  
+Tydzień kolokwiów - przerwa w pracach.
 
-## Test and Deploy
+**Tydzień 6 (25.XI - 1.XII)**  
+Moduł wyszukiwania tekstu + podłączenie do API Gemini.
 
-Use the built-in continuous integration in GitLab.
+**Tydzień 7 (2-8.XII)**  
+Moduł tłumaczenia tekstu + podłączenie do API Google Translate/tłumacza DeepL.
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+**Tydzień 8 (9-15.XII)**  
+Integracja backend-frontend. Webowy interfejs użytkownika.
 
-***
+**Tydzień 9 (16-22.XII)**  
+Kontynuacja integracji backend-frontend. Webowy interfejs użytkownika. Wprowadzenie narzędzi do monitorowania aplikacji.
 
-# Editing this README
+**Tydzień 10 (23-29.XII)**  
+Przerwa świąteczna.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+**Tydzień 11 (30.XII - 5.I)**  
+Testowanie, poprawki błędów, dokumentacja techniczna i użytkowa.
 
-## Suggestions for a good README
+**Tydzień 12 (6-17.I)**  
+Finalna wersja aplikacji.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+---
 
-## Name
-Choose a self-explaining name for your project.
+## Stack technologiczny
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+- **Backend:** Python (FastAPI)
+- **OCR:** Tesseract
+- **PDF:** PyMuPDF
+- **Baza danych:** PostgreSQL
+- **Frontend:** React
+- **Cache:** Redis / JSON
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+---
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+## Zakres eksperymentów
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+- Wybór odpowiedniego narzędzia OCR
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+---
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+## Zakres testów
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+**1. Testy dla różnej jakości skanów:**
+- Wyłącznie z warstwą tekstową
+- Warstwa tekstowa i obrazowa
+- Tylko obraz
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+**2. Testy dla języków:**
+- Język polski
+- Język angielski
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+**3. Rozmiar pliku:**
+- Jeden akapit
+- Jedna strona
+- Minimum 3 strony
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+**4. Odczytywanie tabel**
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+---
 
-## License
-For open source projects, say how it is licensed.
+## Bibliografia
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+1. https://www.arcus.pl/2023/07/26/ocr-co-to-jest-i-jak-dziala/  
+   OCR (Optical Character Recognition) to optyczne rozpoznawanie znaków. Umożliwia cyfryzację tekstu z obrazów oraz dokumentów. Przetwarzanie odbywa się na serwerach w chmurze, więc nie trzeba instalować żadnego oprogramowania.
+
+2. https://dokodu.it/blog/przetwarzanie-danych-tekstowych-w-pythonie-wprowadzenie-do-nlp  
+   NLP (Przetwarzanie języka naturalnego). Istnieją biblioteki do NLP: NLTK (tokenizacja - można za jej pomocą usprawnić wyszukiwanie, tagowanie części mowy oraz analiza składniowa) oraz spaCy (lematyzacja - redukcja wyrazów do ich podstawowej formy, analiza zależności, Entity Recognition).
+
+3. https://turbotlumaczenia.pl/blog/jaki-jest-najlepszy-translator-online-tlumacz-google-deepl-czy-inny/  
+   https://nativewriter.pl/deeol-czy-google-translate/  
+   Tłumacz Google (w naszym przypadku Google Translate API) ma problemy z tłumaczeniem bardziej specjalistycznych tekstów. Ponadto nie rozumie szerszego kontekstu - oba te aspekty są ważne przy tłumaczeniu skanów. Wersja darmowa DeepL ma ograniczenia wyrazów. Dlatego warto byłoby dodać możliwość wyboru narzędzia do tłumaczenia. Ponadto nasza aplikacja mogłaby się stać ważnym uzupełnieniem DeepL, które nie radzi sobie dobrze z odczytywaniem niewyraźnych tekstów.
+
+4. https://ai.google.dev/gemini-api/docs/rate-limits?hl=pl  
+   Limity darmowego tieru Gemini API są na tyle wysokie, że prędkość tłumaczenia OCR nie sprawi, że będziemy przez nie ograniczani.
+
+5. https://www.beam.cloud/blog/best-ocr-models  
+   Wybór narzędzia OCR - w projekcie do drukowanych dokumentów dobrze sprawdza się Tesseract.
+
+6. https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API  
+   Możliwość przechowywania większych plików nawet po odświeżeniu przeglądarki.
+
+7. https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage  
+   Będziemy przechowywać pliki w sessionStorage, żeby umożliwić m.in. podgląd dodanych plików w czasie jednej sesji użytkownika. Dzięki temu unikniemy potrzeby przechowywania na stałe wszystkich danych wprowadzanych do aplikacji.
