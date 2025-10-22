@@ -1,0 +1,36 @@
+[project]
+name = "scan-analyzer"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "pgierzat",email = "01187225@pw.edu.pl"}
+]
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi (>=0.119.1,<0.120.0)",
+    "uvicorn[standard] (>=0.38.0,<0.39.0)",
+    "pydantic (>=2.12.3,<3.0.0)"
+]
+
+[tool.poetry]
+packages = [{include = "scan_analyzer", from = "src"}]
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "black (>=25.9.0,<26.0.0)",
+    "isort (>=7.0.0,<8.0.0)",
+    "flake8 (>=7.3.0,<8.0.0)",
+    "pylint (>=4.0.2,<5.0.0)",
+    "mypy (>=1.18.2,<2.0.0)",
+    "pytest (>=8.4.2,<9.0.0)",
+    "pytest-cov (>=7.0.0,<8.0.0)",
+    "pytest-asyncio (>=1.2.0,<2.0.0)",
+    "pre-commit (>=4.3.0,<5.0.0)",
+    "types-requests (>=2.32.4.20250913,<3.0.0.0)",
+    "types-python-dateutil (>=2.9.0.20251008,<3.0.0.0)"
+]

@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  scan-analyzer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: scan-analyzer-app
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./src:/app/src:ro
+    environment:
+      - ENVIRONMENT=development
+    restart: unless-stopped
+    # Uncomment for debugging
+    # stdin_open: true
+    # tty: true
