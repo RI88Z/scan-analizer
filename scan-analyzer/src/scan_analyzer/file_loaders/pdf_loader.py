@@ -1,0 +1,41 @@
+from .register import LoadersRegister
+from .base import FileLoader
+from .models import Document, Page
+from .exceptions import FailedToLoadFile
+from PIL import Image
+import fitz
+import io
+
+
+@LoadersRegister.register(['pdf'])
+class PDFLoader(FileLoader):
+    DPI = 300
+
+    def load(self, file_path):
+        try:
+            doc = fitz.open(file_path)
+
+            document = Document(
+                file_path=file_path,
+                page_num=len(doc)
+            )
+
+            for idx, doc_page in enumerate(doc, 1):
+                text = doc_page.get_text()
+
+                pix = doc_page.get_pixmap(dpi=self.DPI)
+
+                img_data = pix.tobytes("png")
+                img = Image.open(io.BytesIO(img_data))
+
+                page = Page(
+                    page_idx=idx,
+                    text=text,
+                    img=img
+                )
+                document.add_page(page)
+
+            return document
+
+        except Exception as e:
+            raise FailedToLoadFile(file_path, e)
