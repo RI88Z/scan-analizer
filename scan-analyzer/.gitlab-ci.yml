@@ -1,0 +1,46 @@
+variables:
+
+  POETRY_VERSION: "2.2.1"
+
+stages:
+  - lint
+
+.cache_template: &cache_template
+  cache:
+    key:
+      files:
+        - poetry.lock
+      paths:
+      - .cache/pip
+      - .cache/poetry
+      - .venv
+
+.python_template: &python_template
+  image: python:3.13.9-slim
+  before_script:
+    - apt_get update && apt-get install -y curl git
+    - pip install "poetry==POETRY_VERSION"
+    - poetry config virtualenvs.in-project true
+    - poetry install
+
+
+# Lint stage
+
+code-quality:
+  <<: [*python_template, *cache_template]
+  stage: lint
+  script:
+    - echo "Running code quality checks..."
+    - poetry run black --check src/ tests/
+    - poetry run isort --check-only src/ tests/
+    - poetry run flake8 src/ tests/ --max-line-length=88 --extend-ignore=E203,W503
+  allow_failure: false
+
+type-check:
+  <<: [*python_template, *cache_template]
+  stage: lint
+  script:
+    - echo "Running type checks..."
+    - poetry run mypy src/ --ignore-missing-imports
+  allow_failure: true
+
