@@ -1,0 +1,18 @@
+from dataclasses import dataclass, field
+from PIL import Image
+from typing import List
+
+@dataclass
+class Page:
+    page_idx: int
+    img: Image
+    text: str | None = None
+
+@dataclass
+class Document:
+    file_path: str
+    page_num: int
+    pages: List[Page] = field(default_factory=list)
+
+    def add_page(self, new_page):
+        self.pages.append(new_page)
