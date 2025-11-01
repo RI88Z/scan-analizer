@@ -13,6 +13,9 @@ class ImageLoader(FileLoader):
     def load(self, file_path):
         try:
             img = Image.open(file_path)
+            # Convert to RGB if needed to ensure consistent color space
+            if img.mode not in ('RGB', 'L'):
+                img = img.convert('RGB')
             page = Page(
                 page_idx=1,
                 img=img
