@@ -35,7 +35,12 @@ class PDFLoader(FileLoader):
                 )
                 document.add_page(page)
 
+            doc.close()
             return document
 
         except Exception as e:
+            try:
+                doc.close()
+            except:
+                pass
             raise FailedToLoadFile(file_path, e)
