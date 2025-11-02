@@ -1,9 +1,7 @@
 import unittest
 import sys
 import os
-from unittest.mock import patch
 
-# Get the absolute path to the src directory
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../src/scan_analyzer/')))
 
 from searchers.keyword_search import ExactSearcher, SemanticSearcher, TextMatch, UnsupportedSemanticSearcherLanguage

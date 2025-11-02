@@ -16,8 +16,7 @@ class PDFLoader(FileLoader):
             doc = fitz.open(file_path)
 
             document = Document(
-                file_path=file_path,
-                page_num=len(doc)
+                file_path=file_path
             )
 
             for idx, doc_page in enumerate(doc, 1):
