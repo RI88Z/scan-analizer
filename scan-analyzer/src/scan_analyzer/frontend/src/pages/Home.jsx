@@ -2,10 +2,13 @@ import React, { useState } from "react";
 import FileUpload from "../components/FileUpload";
 import PageList from "../components/PageList";
 import PageViewer from "../components/PageViewer";
+import SearchSection from "../components/SearchSection";
+import TranslateSection from "../components/TranslateSection";
 
 export default function Home(){
   const [document, setDocument] = useState(null);
   const [selected, setSelected] = useState(0);
+  const [selectedText, setSelectedText] = useState("");
 
   const handleDocumentReady = (doc) => {
     setDocument(doc);
@@ -29,9 +32,23 @@ export default function Home(){
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${p.file.name}.txt`;
+    a.download = `${p.file.name.replace(/\.[^/.]+$/, "")}.txt`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  // This function will be called when text is selected in the textarea
+  const handleTextSelect = (e) => {
+    const textarea = e.target;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const selectedText = textarea.value.substring(start, end);
+    setSelectedText(selectedText);
+  };
+
+  // Function to clear selected text
+  const clearSelectedText = () => {
+    setSelectedText("");
   };
 
   return (
@@ -41,7 +58,7 @@ export default function Home(){
           <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}>
             <div>
               <div className="title">Upload & OCR</div>
-              <div style={{color:"var(--muted)", fontSize:13}}>Wczytaj pliki, wybierz stronę i naciśnij Recognize.</div>
+              <div style={{color:"var(--text-secondary)", fontSize:13}}>Upload files, select pages, and use Recognize for OCR.</div>
             </div>
           </div>
 
@@ -50,11 +67,12 @@ export default function Home(){
           </div>
 
           <div style={{marginTop:14}}>
-            <div style={{fontSize:13, color:"var(--muted)"}}>Szybkie wskazówki:</div>
-            <ul style={{marginTop:8, color:"var(--muted)", fontSize:13, lineHeight:1.5}}>
-              <li>Najlepsze wyniki OCR dla czytelnych, wysokiej jakości skanów.</li>
-              <li>Pliki PDF są wyświetlane jako embed (jeśli przeglądarka wspiera).</li>
-              <li>Po rozpoznaniu możesz edytować wynik i pobrać go jako .txt.</li>
+            <div style={{fontSize:13, color:"var(--text-secondary)"}}>Quick Tips:</div>
+            <ul style={{marginTop:8, color:"var(--text-secondary)", fontSize:13, lineHeight:1.5}}>
+              <li>Best OCR results with clear, high-quality scans.</li>
+              <li>PDF files are displayed as embed (if browser supports).</li>
+              <li>After recognition, you can edit the result and download as .txt.</li>
+              <li>Select text in the editor to use the translation feature.</li>
             </ul>
           </div>
         </div>
@@ -62,6 +80,9 @@ export default function Home(){
         <div style={{marginTop:12}}>
           <PageList pages={document?.pages || []} selectedIndex={selected} onSelect={handleSelect} />
         </div>
+
+        <SearchSection document={document} selectedPage={selected} />
+        <TranslateSection selectedText={selectedText} onClearSelection={clearSelectedText} />
       </div>
 
       <div>
@@ -69,6 +90,7 @@ export default function Home(){
           page={document?.pages?.[selected]}
           onUpdateText={handleUpdateText}
           onDownloadText={handleDownloadText}
+          onTextSelect={handleTextSelect}
         />
       </div>
     </div>
