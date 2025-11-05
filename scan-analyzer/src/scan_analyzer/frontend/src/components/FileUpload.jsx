@@ -13,7 +13,6 @@ export default function FileUpload({ onDocumentReady }) {
     setError(null);
 
     try {
-      // Upload each file to the backend
       const uploadedDocs = [];
 
       for (const file of files) {
@@ -25,7 +24,6 @@ export default function FileUpload({ onDocumentReady }) {
         });
       }
 
-      // Create document structure for the UI
       const doc = {
         file_path: uploadedDocs[0].file_name,
         page_num: uploadedDocs.length,

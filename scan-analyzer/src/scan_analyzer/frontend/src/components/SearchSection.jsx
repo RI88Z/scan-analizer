@@ -16,7 +16,6 @@ export default function SearchSection({ document, selectedPage }) {
 
     try {
       if (searchType === "keyword") {
-        // Exact search across all pages
         const results = [];
 
         for (let pageIndex = 0; pageIndex < document?.pages?.length; pageIndex++) {
@@ -37,22 +36,18 @@ export default function SearchSection({ document, selectedPage }) {
 
         setSearchResults(results);
       } else {
-        // Semantic search using RAG
-        // First, ensure we have a collection
+
         const collectionId = "search_collection";
 
         try {
           await apiClient.createCollection(collectionId);
         } catch (err) {
-          // Collection might already exist, that's okay
         }
 
-        // Add documents to collection
         if (document?.document_ids) {
           await apiClient.addDocumentsToCollection(document.document_ids, collectionId);
         }
 
-        // Query the RAG system
         const response = await apiClient.queryRAG(searchQuery, collectionId, "search_session");
 
         setSearchResults([{
