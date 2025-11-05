@@ -184,3 +184,51 @@ def get_ocr_text(document_id: str, page_idx: Optional[int] = None):
              for page in document.pages
         ]
     }
+
+
+# search endpoints
+
+@app.post("/api/search/exact", response_model=List[TextMatch])
+def exact_search(request: SearchRequest):
+    """Perform exact text search"""
+    try:
+        searcher = ExactSearcher()
+        matches = searcher.search(
+            request.query,
+            request.text,
+            case_sensitive=request.case_sensitive
+        )
+        return [
+            TextMatch(
+                start=match.start,
+                end=match.end,
+                search_phrase=match.search_phrase,
+                match_phrase=match.match_phrase
+            )
+            for match in matches
+        ]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Search failed: {str(e)}")
+
+@app.post("/api/search/semantic", response_model=List[TextMatch])
+def semantic_search(request: SemanticSearchRequest):
+    """Perform semantic text search."""
+    try:
+        searcher = SemanticSearcher(request.language)
+        matches = searcher.search(
+            request.query,
+            request.text,
+            window_buffer_size=request.window_buffer_size,
+            threshold=request.threshold
+        )
+        return [
+            TextMatch(
+                start=match.start,
+                end=match.end,
+                search_phrase=match.search_phrase,
+                match_phrase=match.match_phrase
+            )
+            for match in matches
+        ]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Semantic search failed: {str(e)}")
