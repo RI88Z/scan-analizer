@@ -232,3 +232,117 @@ def semantic_search(request: SemanticSearchRequest):
         ]
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Semantic search failed: {str(e)}")
+
+
+#rag endpoints
+
+
+@app.post("/api/rag/collections/create")
+def create_collection(collection_id: str = Form(...)):
+    """Create a new RAG collection."""
+    try:
+        if db_manager.collection_exists(collection_id):
+            raise HTTPException(status_code=400, detail="Collection already exists")
+
+        # Create empty collection
+        db_manager.client.create_collection(collection_id)
+        return {"collection_id": collection_id, "status": "created"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create collection: {str(e)}")
+
+@app.post("/api/rag/collections/add-documents")
+def add_documents_to_collection(request: AddToCollectionRequest):
+    """Add documents to a RAG collection."""
+    try:
+        documents = [
+            uploaded_documents[doc_id]
+            for doc_id in request.document_ids
+            if doc_id in uploaded_documents
+        ]
+
+        if not documents:
+            raise HTTPException(status_code=404, detail="No valid documents found")
+
+        chunks_added = db_manager.add_documents(documents, request.collection_id)
+
+        return {
+            "collection_id": request.collection_id,
+            "documents_added": len(documents),
+            "chunks_added": chunks_added,
+            "status": "success"
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to add documents: {str(e)}")
+
+@app.get("/api/rag/collections")
+def list_collections():
+    """List all RAG collections."""
+    try:
+        collections = db_manager.list_collections()
+        return {
+            "collections": [
+                {
+                    "collection_id": col_id,
+                    **db_manager.get_collection_info(col_id)
+                }
+                for col_id in collections
+            ]
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to list collections: {str(e)}")
+
+@app.delete("/api/rag/collections/{collection_id}")
+def delete_collection(collection_id: str):
+    """Delete a RAG collection."""
+    try:
+        db_manager.delete_collection(collection_id)
+        return {"collection_id": collection_id, "status": "deleted"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to delete collection: {str(e)}")
+
+@app.post("/api/rag/query", response_model=RAGQueryResponse)
+def query_rag(request: RAGQueryRequest):
+    """Query the RAG system with conversation history."""
+    try:
+        # Get or create conversation manager for this session
+        if request.session_id not in conversation_managers:
+            conversation_managers[request.session_id] = ConversationManager(rag_agent)
+
+        manager = conversation_managers[request.session_id]
+        answer = manager.add_user_message(request.query, request.collection_id)
+
+        return RAGQueryResponse(
+            answer=answer,
+            session_id=request.session_id
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"RAG query failed: {str(e)}")
+
+@app.get("/api/rag/conversation/{session_id}")
+def get_conversation_history(session_id: str):
+    """Get conversation history for a session."""
+    if session_id not in conversation_managers:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    manager = conversation_managers[session_id]
+    history = manager.get_history()
+
+    return {
+        "session_id": session_id,
+        "messages": [
+            {
+                "role": msg.role.value,
+                "text": msg.text,
+                "documents_ids": msg.documents_ids
+            }
+            for msg in history
+        ]
+    }
+
+@app.delete("/api/rag/conversation/{session_id}")
+def clear_conversation(session_id: str):
+    """Clear conversation history for a session."""
+    if session_id in conversation_managers:
+        conversation_managers[session_id].clear_history()
+        return {"session_id": session_id, "status": "cleared"}
+    raise HTTPException(status_code=404, detail="Session not found")
