@@ -1,12 +1,12 @@
 from typing import List, Optional
 from fastapi import FastAPI, File, UploadFile, HTTPException, Form
 from fastapi.middleware.cors import CORSMiddleware
-from file_loaders import load_file, Document
+from .file_loaders import load_file, Document
 from pydantic import BaseModel, Field
-from ocr import run_ocr
+from .ocr import run_ocr
 import tempfile
-from rag import VectorDBManager, RAGAgent, ConversationManager
-from searchers.keyword_search import ExactSearcher, SemanticSearcher
+from .rag import VectorDBManager, RAGAgent, ConversationManager
+from .searchers.keyword_search import ExactSearcher, SemanticSearcher
 import os
 from pathlib import Path
 
@@ -15,8 +15,8 @@ app = FastAPI(title="Scan Analyzer API", version="0.0.1")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
-    allows_credentials=True,
-    allows_methods=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
@@ -38,7 +38,7 @@ class OCRRequest(BaseModel):
     document_id: str
     language: str = "eng"
 
-class OCRResponce(BaseModel):
+class OCRResponse(BaseModel):
     document_id: str
     pages_processed: int
     status: str
@@ -140,5 +140,47 @@ def list_documents():
                 "page_count": doc.page_num
             }
             for doc in uploaded_documents.values()
+        ]
+    }
+
+
+# OCR Endpoints
+
+
+@app.post("/api/ocr/proccess", response_model=OCRResponse)
+def process_ocr(request: OCRRequest):
+    """Run OCR on an uploaded document"""
+    if request.document_id not in uploaded_documents:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    try:
+        document = uploaded_documents[request.document_id]
+        run_ocr(document, lang=request.language)
+
+        return OCRResponse(
+            document_id=document.id,
+            pages_processed=document.page_num,
+            status="completed"
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"OCR processing failed:: {str(e)}")
+
+@app.get("/api/ocr/text/{document_id}")
+def get_ocr_text(document_id: str, page_idx: Optional[int] = None):
+    """Get OCR text from a document"""
+    if document_id not  in uploaded_documents:
+        raise HTTPException(status_code=404, detail="Document not found")
+    document = uploaded_documents[document_id]
+
+    if page_idx is not None:
+        if page_idx >= len(document.pages):
+            raise HTTPException(status_code=404, detail="Page not found")
+        return {"page_idx": page_idx, "text": document.pages[page_idx].text}
+
+    return {
+        "document_id": document_id,
+        "pages": [
+            {"page_idx": page.page_idx, "text": page.text}
+             for page in document.pages
         ]
     }
