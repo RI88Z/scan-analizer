@@ -19,7 +19,7 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
       await apiClient.processOCR(page.document_id, 'eng');
 
       // Fetch the recognized text
-      const result = await apiClient.getOCRText(page.document_id, page.page_idx);
+      const result = await apiClient.getOCRText(page.document_id);
 
       const recognizedText = result.text || "No text recognized";
       onUpdateText(page.page_idx, recognizedText);

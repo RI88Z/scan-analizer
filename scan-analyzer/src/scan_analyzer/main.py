@@ -177,8 +177,14 @@ def get_ocr_text(document_id: str, page_idx: Optional[int] = None):
             raise HTTPException(status_code=404, detail="Page not found")
         return {"page_idx": page_idx, "text": document.pages[page_idx].text}
 
+    full_text = "\n\n".join(
+        page.text if page.text else ""
+        for page in document.pages
+    )
+
     return {
         "document_id": document_id,
+        "text": full_text,
         "pages": [
             {"page_idx": page.page_idx, "text": page.text}
              for page in document.pages
