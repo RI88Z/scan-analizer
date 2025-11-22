@@ -12,12 +12,13 @@ RUN apt-get update && apt-get install -y \
 COPY pyproject.toml poetry.lock* ./
 
 # Install poetry
-RUN pip install poetry
+RUN pip install --no-cache-dir poetry
 
 # Configure poetry: don't create virtual env, install dependencies
+ENV POETRY_HTTP_TIMEOUT=300
 RUN poetry config virtualenvs.create false && \
-    poetry install --no-root --no-ansi --no-interaction
-
+    poetry install --no-root --no-ansi --no-interaction --without cuda || \
+    poetry install --no-root --no-ansi --no-interaction --only main
 # Copy application code
 COPY src/ ./src/
 

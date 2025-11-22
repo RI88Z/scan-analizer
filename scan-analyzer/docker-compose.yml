@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  scan-analyzer:
+  backend:
     build:
       context: .
       dockerfile: Dockerfile
@@ -12,11 +12,31 @@ services:
       - ./src:/app/src:ro
     environment:
       - ENVIRONMENT=development
-      - GOOGLE_API_KEY=$"{GOOGLE_API_KEY}"
-      - REACT_APP_API_URL=http://localhost:8000
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
     env_file:
       - .env
     restart: unless-stopped
-    # Uncomment for debugging
-    # stdin_open: true
-    # tty: true
+    networks:
+      - scan-analyzer-network
+
+  frontend:
+    build:
+      context: ./src/scan_analyzer/frontend
+      dockerfile: Dockerfile
+    container_name: scan-analyzer-frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./src/scan_analyzer/frontend/src:/app/src
+      - ./src/scan_analyzer/frontend/public:/app/public
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - scan-analyzer-network
+
+networks:
+  scan-analyzer-network:
+    driver: bridge
