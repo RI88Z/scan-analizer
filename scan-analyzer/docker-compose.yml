@@ -8,8 +8,6 @@ services:
     container_name: scan-analyzer-app
     ports:
       - "8000:8000"
-    volumes:
-      - ./src:/app/src:ro
     environment:
       - ENVIRONMENT=development
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
@@ -26,9 +24,6 @@ services:
     container_name: scan-analyzer-frontend
     ports:
       - "3000:3000"
-    volumes:
-      - ./src/scan_analyzer/frontend/src:/app/src
-      - ./src/scan_analyzer/frontend/public:/app/public
     environment:
       - REACT_APP_API_URL=http://localhost:8000
     depends_on:
