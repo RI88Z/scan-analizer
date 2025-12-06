@@ -6,6 +6,10 @@ WORKDIR /app
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
     gcc \
+    tesseract-ocr \
+    tesseract-ocr-eng \
+    tesseract-ocr-pol \
+    libtesseract-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy poetry files
