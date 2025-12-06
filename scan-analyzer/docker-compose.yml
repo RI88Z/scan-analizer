@@ -5,6 +5,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    volumes: # development only
+      - ./src:/app/src
     container_name: scan-analyzer-app
     ports:
       - "8000:8000"
@@ -21,6 +23,9 @@ services:
     build:
       context: ./src/scan_analyzer/frontend
       dockerfile: Dockerfile
+    volumes:  # development only
+        - ./src/scan_analyzer/frontend/src:/app/src
+        - ./src/scan_analyzer/frontend/public:/app/public
     container_name: scan-analyzer-frontend
     ports:
       - "3000:3000"

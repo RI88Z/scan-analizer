@@ -147,7 +147,7 @@ def list_documents():
 # OCR Endpoints
 
 
-@app.post("/api/ocr/proccess", response_model=OCRResponse)
+@app.post("/api/ocr/process", response_model=OCRResponse)
 def process_ocr(request: OCRRequest):
     """Run OCR on an uploaded document"""
     if request.document_id not in uploaded_documents:
@@ -168,7 +168,7 @@ def process_ocr(request: OCRRequest):
 @app.get("/api/ocr/text/{document_id}")
 def get_ocr_text(document_id: str, page_idx: Optional[int] = None):
     """Get OCR text from a document"""
-    if document_id not  in uploaded_documents:
+    if document_id not in uploaded_documents:
         raise HTTPException(status_code=404, detail="Document not found")
     document = uploaded_documents[document_id]
 
