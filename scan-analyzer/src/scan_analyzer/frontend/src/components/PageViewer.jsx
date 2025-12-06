@@ -16,7 +16,7 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
 
     try {
       // Run OCR on the backend
-      await apiClient.processOCR(page.document_id, 'eng');
+      await apiClient.processOCR(page.document_id, 'pol');
 
       // Fetch the recognized text
       const result = await apiClient.getOCRText(page.document_id);
