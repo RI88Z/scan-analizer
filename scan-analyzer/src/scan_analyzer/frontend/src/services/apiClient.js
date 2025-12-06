@@ -42,7 +42,7 @@ class ScanAnalyzerAPI {
   // ============= OCR ENDPOINTS =============
 
   async processOCR(documentId, language = 'eng') {
-    const response = await fetch(`${API_BASE_URL}/api/ocr/proccess`, {
+    const response = await fetch(`${API_BASE_URL}/api/ocr/process`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
