@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import apiClient from "../services/apiClient";
 
-export default function SearchSection({ document, selectedPage }) {
+export default function SearchSection({ document, selectedPage, onSelectPage, onSearchResults }) {
   const [searchType, setSearchType] = useState("keyword");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
@@ -17,6 +17,7 @@ export default function SearchSection({ document, selectedPage }) {
     try {
       if (searchType === "keyword") {
         const results = [];
+        const allMatches = {};
 
         for (let pageIndex = 0; pageIndex < document?.pages?.length; pageIndex++) {
           const page = document.pages[pageIndex];
@@ -24,7 +25,10 @@ export default function SearchSection({ document, selectedPage }) {
 
           const matches = await apiClient.exactSearch(searchQuery, page.text, true);
 
+          // Store matches for this page
           if (matches.length > 0) {
+            allMatches[pageIndex] = matches;
+
             results.push({
               pageIndex,
               pageName: page.file.name,
@@ -34,6 +38,8 @@ export default function SearchSection({ document, selectedPage }) {
           }
         }
 
+        // Update parent component with all matches
+        onSearchResults(allMatches);
         setSearchResults(results);
       } else {
 
@@ -112,13 +118,29 @@ export default function SearchSection({ document, selectedPage }) {
               Found {searchResults.length} results:
             </div>
             {searchResults.map((result, index) => (
-              <div key={index} style={{
-                padding: '0.5rem',
-                background: 'rgba(0, 243, 255, 0.05)',
-                borderRadius: '6px',
-                marginBottom: '0.5rem',
-                fontSize: '0.8rem'
-              }}>
+              <div
+                key={index}
+                onClick={() => onSelectPage(result.pageIndex)}
+                style={{
+                  padding: '0.5rem',
+                  background: selectedPage === result.pageIndex ? 'rgba(0, 243, 255, 0.15)' : 'rgba(0, 243, 255, 0.05)',
+                  borderRadius: '6px',
+                  marginBottom: '0.5rem',
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  transition: 'background 0.2s'
+                }}
+                onMouseEnter={(e) => {
+                  if (selectedPage !== result.pageIndex) {
+                    e.currentTarget.style.background = 'rgba(0, 243, 255, 0.1)';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (selectedPage !== result.pageIndex) {
+                    e.currentTarget.style.background = 'rgba(0, 243, 255, 0.05)';
+                  }
+                }}
+              >
                 <div style={{ fontWeight: 'bold' }}>{result.pageName}</div>
                 {result.matchCount && (
                   <div style={{ color: 'var(--neon-blue)', fontSize: '0.7rem' }}>

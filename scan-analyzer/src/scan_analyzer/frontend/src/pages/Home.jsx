@@ -1,43 +1,68 @@
 import React, { useState } from "react";
 import FileUpload from "../components/FileUpload";
-import PageList from "../components/PageList";
+import DocumentList from "../components/DocumentList";
 import PageViewer from "../components/PageViewer";
 import SearchSection from "../components/SearchSection";
 import TranslateSection from "../components/TranslateSection";
 
 export default function Home(){
-  const [document, setDocument] = useState(null);
-  const [selected, setSelected] = useState(0);
+  const [documents, setDocuments] = useState([]);
+  const [selectedDocIndex, setSelectedDocIndex] = useState(0);
+  const [selectedPageIndex, setSelectedPageIndex] = useState(0);
   const [selectedText, setSelectedText] = useState("");
+  const [searchMatches, setSearchMatches] = useState({});
 
-  const handleDocumentReady = (doc) => {
-    setDocument(doc);
-    setSelected(0);
+  const handleDocumentsReady = (docs) => {
+    setDocuments(docs);
+    setSelectedDocIndex(0);
+    setSelectedPageIndex(0);
   };
 
-  const handleSelect = (idx) => setSelected(idx);
+  const handleSelectDocument = (docIdx) => {
+    setSelectedDocIndex(docIdx);
+    setSelectedPageIndex(0); // Reset to first page when changing document
+  };
 
-  const handleUpdateText = (page_idx, newText) => {
-    setDocument(prev => {
-      if(!prev) return prev;
-      const pages = prev.pages.map(p => p.page_idx === page_idx ? {...p, text: newText} : p);
-      return {...prev, pages};
+  const handleSelectPage = (pageIdx) => {
+    setSelectedPageIndex(pageIdx);
+  };
+
+  const handleUpdateText = (document_id, page_idx, newText) => {
+    setDocuments(prev => {
+      return prev.map(doc => {
+        // Only update the specific document
+        if (doc.document_id !== document_id) return doc;
+
+        // Find the page in this document
+        const pageIndex = doc.pages.findIndex(p => p.page_idx === page_idx);
+        if (pageIndex === -1) return doc;
+
+        // Update the page text
+        const updatedPages = [...doc.pages];
+        updatedPages[pageIndex] = { ...updatedPages[pageIndex], text: newText };
+
+        return { ...doc, pages: updatedPages };
+      });
     });
   };
 
   const handleDownloadText = (page_idx) => {
-    const p = document.pages.find(pg => pg.page_idx === page_idx);
-    if(!p) return;
-    const blob = new Blob([p.text || ""], {type: "text/plain;charset=utf-8"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${p.file.name.replace(/\.[^/.]+$/, "")}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    // Find the page across all documents
+    for (const doc of documents) {
+      const page = doc.pages.find(p => p.page_idx === page_idx);
+      if (page) {
+        const blob = new Blob([page.text || ""], {type: "text/plain;charset=utf-8"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${page.file.name.replace(/\.[^/.]+$/, "")}_page${page_idx}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+    }
   };
 
-  // This function will be called when text is selected in the textarea
   const handleTextSelect = (e) => {
     const textarea = e.target;
     const start = textarea.selectionStart;
@@ -46,10 +71,12 @@ export default function Home(){
     setSelectedText(selectedText);
   };
 
-  // Function to clear selected text
   const clearSelectedText = () => {
     setSelectedText("");
   };
+
+  const currentDocument = documents[selectedDocIndex];
+  const currentPage = currentDocument?.pages?.[selectedPageIndex];
 
   return (
     <div className="container">
@@ -63,7 +90,7 @@ export default function Home(){
           </div>
 
           <div style={{marginTop:12}}>
-            <FileUpload onDocumentReady={handleDocumentReady} />
+            <FileUpload onDocumentReady={handleDocumentsReady} />
           </div>
 
           <div style={{marginTop:14}}>
@@ -78,19 +105,33 @@ export default function Home(){
         </div>
 
         <div style={{marginTop:12}}>
-          <PageList pages={document?.pages || []} selectedIndex={selected} onSelect={handleSelect} />
+          <DocumentList
+            documents={documents}
+            selectedIndex={selectedDocIndex}
+            onSelect={handleSelectDocument}
+          />
         </div>
 
-        <SearchSection document={document} selectedPage={selected} />
+        <SearchSection
+          document={currentDocument}
+          selectedPage={selectedPageIndex}
+          onSelectPage={handleSelectPage}
+          onSearchResults={setSearchMatches}
+        />
         <TranslateSection selectedText={selectedText} onClearSelection={clearSelectedText} />
       </div>
 
       <div>
         <PageViewer
-          page={document?.pages?.[selected]}
+          key={`${selectedDocIndex}-${selectedPageIndex}`}
+          page={currentPage}
           onUpdateText={handleUpdateText}
           onDownloadText={handleDownloadText}
           onTextSelect={handleTextSelect}
+          matches={searchMatches[selectedPageIndex] || []}
+          onPageChange={handleSelectPage}
+          totalPages={currentDocument?.pages?.length || 0}
+          currentIndex={selectedPageIndex}
         />
       </div>
     </div>

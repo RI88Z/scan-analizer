@@ -13,31 +13,48 @@ export default function FileUpload({ onDocumentReady }) {
     setError(null);
 
     try {
-      const uploadedDocs = [];
+      const documents = [];
 
       for (const file of files) {
-        const response = await apiClient.uploadDocument(file);
-        uploadedDocs.push({
-          ...response,
-          file,
-          url: URL.createObjectURL(file)
+        const uploadResponse = await apiClient.uploadDocument(file);
+
+        // Get detailed document info from backend
+        const docInfo = await apiClient.getDocumentInfo(uploadResponse.document_id);
+
+        // Check if document has any text (e.g., from PDF)
+        const hasAnyText = docInfo.pages.some(p => p.has_text);
+        let textsData = null;
+
+        if (hasAnyText) {
+          textsData = await apiClient.getDocumentText(uploadResponse.document_id);
+        }
+
+        const pages = docInfo.pages.map(pageInfo => {
+          let pageText = "";
+          if (textsData && textsData.pages) {
+            const textPage = textsData.pages.find(p => p.page_idx === pageInfo.page_idx);
+            pageText = textPage?.text || "";
+          }
+
+          return {
+            page_idx: pageInfo.page_idx,
+            file: file,
+            url: URL.createObjectURL(file),
+            text: pageText,
+            document_id: uploadResponse.document_id,
+            has_text: pageInfo.has_text
+          };
+        });
+
+        documents.push({
+          document_id: uploadResponse.document_id,
+          file_name: uploadResponse.file_name,
+          file: file,
+          pages: pages
         });
       }
 
-      const doc = {
-        file_path: uploadedDocs[0].file_name,
-        page_num: uploadedDocs.length,
-        pages: uploadedDocs.map((uploaded, idx) => ({
-          page_idx: idx,
-          file: uploaded.file,
-          url: uploaded.url,
-          text: "",
-          document_id: uploaded.document_id
-        })),
-        document_ids: uploadedDocs.map(d => d.document_id)
-      };
-
-      onDocumentReady(doc);
+      onDocumentReady(documents);
     } catch (err) {
       setError(err.message);
       console.error("Upload error:", err);
