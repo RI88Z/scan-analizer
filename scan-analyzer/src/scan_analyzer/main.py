@@ -74,6 +74,9 @@ class RAGQueryResponse(BaseModel):
     answer: str
     session_id: str
 
+class UpdatePageTextRequest(BaseModel):
+    text: str
+
 uploaded_documents = {}
 
 
@@ -165,9 +168,9 @@ def process_ocr(request: OCRRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"OCR processing failed:: {str(e)}")
 
-@app.get("/api/ocr/text/{document_id}")
-def get_ocr_text(document_id: str, page_idx: Optional[int] = None):
-    """Get OCR text from a document"""
+@app.get("/api/documents/{document_id}/text")
+def get_document_text(document_id: str, page_idx: Optional[int] = None):
+    """Get text from a document"""
     if document_id not in uploaded_documents:
         raise HTTPException(status_code=404, detail="Document not found")
     document = uploaded_documents[document_id]
@@ -189,6 +192,25 @@ def get_ocr_text(document_id: str, page_idx: Optional[int] = None):
             {"page_idx": page.page_idx, "text": page.text}
              for page in document.pages
         ]
+    }
+
+@app.put("/api/documents/{document_id}/page/{page_idx}/text")
+def update_page_text(document_id: str, page_idx: int, request: UpdatePageTextRequest):
+    """Update text for a specific page"""
+    if document_id not in uploaded_documents:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    document = uploaded_documents[document_id]
+
+    if page_idx >= len(document.pages) or page_idx < 0:
+        raise HTTPException(status_code=404, detail="Page not found")
+
+    document.pages[page_idx].text = request.text
+
+    return {
+        "document_id": document_id,
+        "page_idx": page_idx,
+        "status": "updated"
     }
 
 

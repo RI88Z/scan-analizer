@@ -58,16 +58,30 @@ class ScanAnalyzerAPI {
     return response.json();
   }
 
-  async getOCRText(documentId, pageIdx = null) {
+  async getDocumentText(documentId, pageIdx = null) {
     const url = pageIdx !== null
-      ? `${API_BASE_URL}/api/ocr/text/${documentId}?page_idx=${pageIdx}`
-      : `${API_BASE_URL}/api/ocr/text/${documentId}`;
+      ? `${API_BASE_URL}/api/documents/${documentId}/text?page_idx=${pageIdx}`
+      : `${API_BASE_URL}/api/documents/${documentId}/text`;
 
     const response = await fetch(url);
 
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(error.detail || 'Failed to fetch OCR text');
+      throw new Error(error.detail || 'Failed to fetch document text');
+    }
+    return response.json();
+  }
+
+  async updatePageText(documentId, pageIdx, text) {
+    const response = await fetch(`${API_BASE_URL}/api/documents/${documentId}/page/${pageIdx}/text`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Failed to update page text');
     }
     return response.json();
   }
