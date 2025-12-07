@@ -113,8 +113,10 @@ export default function Home(){
         </div>
 
         <SearchSection
-          document={currentDocument}
-          selectedPage={selectedPageIndex}
+          documents={documents}
+          selectedDocIndex={selectedDocIndex}
+          selectedPageIndex={selectedPageIndex}
+          onSelectDocument={handleSelectDocument}
           onSelectPage={handleSelectPage}
           onSearchResults={setSearchMatches}
         />
@@ -128,7 +130,7 @@ export default function Home(){
           onUpdateText={handleUpdateText}
           onDownloadText={handleDownloadText}
           onTextSelect={handleTextSelect}
-          matches={searchMatches[selectedPageIndex] || []}
+          matches={searchMatches[`${selectedDocIndex}-${selectedPageIndex}`] || []}
           onPageChange={handleSelectPage}
           totalPages={currentDocument?.pages?.length || 0}
           currentIndex={selectedPageIndex}
