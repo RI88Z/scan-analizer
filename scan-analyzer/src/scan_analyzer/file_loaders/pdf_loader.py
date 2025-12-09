@@ -21,6 +21,7 @@ class PDFLoader(FileLoader):
 
             for idx, doc_page in enumerate(doc, 1):
                 text = doc_page.get_text()
+                text = text if text else None # set to None if not text loaded, so that we know it was not processed by OCR yet
 
                 pix = doc_page.get_pixmap(dpi=self.DPI)
 

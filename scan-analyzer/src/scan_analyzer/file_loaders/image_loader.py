@@ -7,7 +7,7 @@ import fitz
 import io
 
 
-@LoadersRegister.register(['jpg', 'jpeg', 'png', 'tiff', 'tif', 'bmp'])        
+@LoadersRegister.register(['jpg', 'jpeg', 'png', 'tiff', 'tif', 'bmp'])
 class ImageLoader(FileLoader):
 
     def load(self, file_path):
@@ -26,6 +26,6 @@ class ImageLoader(FileLoader):
                 pages=[page]
             )
             return document
-        
+
         except Exception as e:
             raise FailedToLoadFile(file_path, e)

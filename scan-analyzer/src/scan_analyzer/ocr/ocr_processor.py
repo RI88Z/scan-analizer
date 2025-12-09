@@ -1,4 +1,4 @@
-from file_loaders.models import Document, Page
+from ..file_loaders.models import Document, Page
 from .ocr_utils import extract_text_from_image
 from .exceptions import OCRProcessingError
 
