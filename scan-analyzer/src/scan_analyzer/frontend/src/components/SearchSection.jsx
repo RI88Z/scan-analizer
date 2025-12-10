@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import apiClient from "../services/apiClient";
 
 export default function SearchSection({ documents, selectedDocIndex, selectedPageIndex, onSelectDocument, onSelectPage, onSearchResults }) {
-  const [searchType, setSearchType] = useState("keyword");
+  const [searchType, setSearchType] = useState("exact");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -15,77 +15,55 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
     setError(null);
 
     try {
-      if (searchType === "keyword") {
-        const documentResults = [];
-        const allMatches = {};
+      const documentResults = [];
+      const allMatches = {};
 
-        // Search through all documents
-        for (let docIndex = 0; docIndex < documents.length; docIndex++) {
-          const document = documents[docIndex];
-          const pagesWithMatches = [];
-          let totalMatchCount = 0;
+      // Search through all documents
+      for (let docIndex = 0; docIndex < documents.length; docIndex++) {
+        const document = documents[docIndex];
+        const pagesWithMatches = [];
+        let totalMatchCount = 0;
 
-          // Search through all pages in this document
-          for (let pageIndex = 0; pageIndex < document.pages.length; pageIndex++) {
-            const page = document.pages[pageIndex];
-            if (!page.text) continue;
+        // Search through all pages in this document
+        for (let pageIndex = 0; pageIndex < document.pages.length; pageIndex++) {
+          const page = document.pages[pageIndex];
+          if (!page.text) continue;
 
-            const matches = await apiClient.exactSearch(searchQuery, page.text, true);
+          // Use exact or semantic search based on type
+          const matches = searchType === "exact"
+            ? await apiClient.exactSearch(searchQuery, page.text, true)
+            : await apiClient.semanticSearch(searchQuery, page.text, 'pol', 0, 0.7);
 
-            if (matches.length > 0) {
-              // Store matches for highlighting
-              const matchKey = `${docIndex}-${pageIndex}`;
-              allMatches[matchKey] = matches;
+          if (matches.length > 0) {
+            // Store matches for highlighting
+            const matchKey = `${docIndex}-${pageIndex}`;
+            allMatches[matchKey] = matches;
 
-              pagesWithMatches.push({
-                pageIndex,
-                page_idx: page.page_idx,
-                matchCount: matches.length
-              });
-
-              totalMatchCount += matches.length;
-            }
-          }
-
-          // Add document to results if it has matches
-          if (pagesWithMatches.length > 0) {
-            documentResults.push({
-              docIndex,
-              fileName: document.file_name,
-              totalMatches: totalMatchCount,
-              pagesCount: pagesWithMatches.length,
-              pages: pagesWithMatches
+            pagesWithMatches.push({
+              pageIndex,
+              page_idx: page.page_idx,
+              matchCount: matches.length
             });
+
+            totalMatchCount += matches.length;
           }
         }
 
-        // Update parent component with all matches
-        onSearchResults(allMatches);
-        setSearchResults(documentResults);
-      } else {
-        // AI Assistant search (keep existing logic for now)
-        const collectionId = "search_collection";
-
-        try {
-          await apiClient.createCollection(collectionId);
-        } catch (err) {
-          // Collection might already exist
+        // Add document to results if it has matches
+        if (pagesWithMatches.length > 0) {
+          documentResults.push({
+            docIndex,
+            fileName: document.file_name,
+            totalMatches: totalMatchCount,
+            pagesCount: pagesWithMatches.length,
+            pages: pagesWithMatches
+          });
         }
-
-        // Add all documents to collection
-        const allDocIds = documents.map(doc => doc.document_id);
-        if (allDocIds.length > 0) {
-          await apiClient.addDocumentsToCollection(allDocIds, collectionId);
-        }
-
-        const response = await apiClient.queryRAG(searchQuery, collectionId, "search_session");
-
-        setSearchResults([{
-          docIndex: selectedDocIndex,
-          fileName: documents[selectedDocIndex]?.file_name,
-          preview: response.answer
-        }]);
       }
+
+      // Update parent component with all matches
+      onSearchResults(allMatches);
+      setSearchResults(documentResults);
     } catch (err) {
       setError(err.message);
       console.error("Search error:", err);
@@ -108,23 +86,23 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
 
         <div className="search-options">
           <button
-            className={`option-btn ${searchType === "keyword" ? "active" : ""}`}
-            onClick={() => setSearchType("keyword")}
+            className={`option-btn ${searchType === "exact" ? "active" : ""}`}
+            onClick={() => setSearchType("exact")}
           >
-            Keyword
+            Exact
           </button>
           <button
-            className={`option-btn ${searchType === "ai" ? "active" : ""}`}
-            onClick={() => setSearchType("ai")}
+            className={`option-btn ${searchType === "semantic" ? "active" : ""}`}
+            onClick={() => setSearchType("semantic")}
           >
-            AI Assistant
+            Semantic
           </button>
         </div>
 
         <input
           type="text"
           className="search-input"
-          placeholder={searchType === "keyword" ? "Enter keyword to search..." : "Ask AI to find content..."}
+          placeholder={searchType === "exact" ? "Enter exact phrase..." : "Enter meaning or concept..."}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
@@ -182,13 +160,6 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
                         </button>
                       );
                     })}
-                  </div>
-                )}
-
-                {/* AI preview (for AI search) */}
-                {docResult.preview && (
-                  <div style={{ marginTop: '0.5rem', color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
-                    {docResult.preview}
                   </div>
                 )}
               </div>

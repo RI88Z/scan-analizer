@@ -1,4 +1,5 @@
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
+const defaultLanguage = navigator.languages[0].split('-')[0];
 
 class ScanAnalyzerAPI {
   // ============= DOCUMENT ENDPOINTS =============
@@ -6,6 +7,7 @@ class ScanAnalyzerAPI {
   async uploadDocument(file) {
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('language', defaultLanguage);
 
     const response = await fetch(`${API_BASE_URL}/api/documents/upload`, {
       method: 'POST',
@@ -39,7 +41,29 @@ class ScanAnalyzerAPI {
     return response.json();
   }
 
+  async changeDocumentLanguage(documentId, languageCode) {
+    const response = await fetch(`${API_BASE_URL}/api/documents/${documentId}/language/${languageCode}`, {
+      method: 'PUT'
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || `Failed to change language for ${languageCode} for document with id ${documentId}`);
+    }
+    return response.json()
+  }
+
   // ============= OCR ENDPOINTS =============
+
+  async getAvailableLanguages() {
+    const response = await fetch(`${API_BASE_URL}/api/documents/languages`);
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Failed to fetch languages');
+    }
+    return response.json();
+  }
 
   async processOCR(documentId, language = 'eng') {
     const response = await fetch(`${API_BASE_URL}/api/ocr/process`, {

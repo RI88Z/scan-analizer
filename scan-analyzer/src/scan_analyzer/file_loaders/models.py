@@ -15,6 +15,8 @@ class Document:
     page_num: int = 0
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     pages: List[Page] = field(default_factory=list)
+    language: str | None = None
+    ocr_language_used: str | None = None
 
     def add_page(self, new_page):
         self.pages.append(new_page)
