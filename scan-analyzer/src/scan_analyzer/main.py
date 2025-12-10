@@ -1,6 +1,7 @@
 from typing import List, Optional
 from fastapi import FastAPI, File, UploadFile, HTTPException, Form
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 from .file_loaders import load_file, Document
 from pydantic import BaseModel, Field
 from .ocr import run_ocr
@@ -10,7 +11,13 @@ from .searchers.keyword_search import ExactSearcher, SemanticSearcher
 import os
 from pathlib import Path
 
-app = FastAPI(title="Scan Analyzer API", version="0.0.1")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.exact_searcher = ExactSearcher()
+    app.state.semantic_searchers = {}
+    yield
+
+app = FastAPI(title="Scan Analyzer API", version="0.0.1", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -220,8 +227,7 @@ def update_page_text(document_id: str, page_idx: int, request: UpdatePageTextReq
 def exact_search(request: SearchRequest):
     """Perform exact text search"""
     try:
-        searcher = ExactSearcher()
-        matches = searcher.search(
+        matches = request.app.state.exact_searcher.search(
             request.query,
             request.text,
             case_sensitive=request.case_sensitive
@@ -242,7 +248,12 @@ def exact_search(request: SearchRequest):
 def semantic_search(request: SemanticSearchRequest):
     """Perform semantic text search."""
     try:
-        searcher = SemanticSearcher(request.language)
+        searcher = request.app.state.semantic_searchers.get(request.language)
+        if searcher is None:
+            print("Loading semantic searcher for language: ", request.language)
+            searcher = SemanticSearcher(request.language)
+            request.app.state.semantic_searchers[request.language] = searcher  
+
         matches = searcher.search(
             request.query,
             request.text,
