@@ -3,6 +3,7 @@ import FileUpload from "../components/FileUpload";
 import DocumentList from "../components/DocumentList";
 import PageViewer from "../components/PageViewer";
 import SearchSection from "../components/SearchSection";
+import AIAssistantSection from "../components/AIAssistantSection";
 import TranslateSection from "../components/TranslateSection";
 
 export default function Home(){
@@ -120,6 +121,9 @@ export default function Home(){
           onSelectPage={handleSelectPage}
           onSearchResults={setSearchMatches}
         />
+
+        <AIAssistantSection documents={documents} />
+
         <TranslateSection selectedText={selectedText} onClearSelection={clearSelectedText} />
       </div>
 
