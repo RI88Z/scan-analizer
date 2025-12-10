@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import FileUpload from "../components/FileUpload";
 import DocumentList from "../components/DocumentList";
 import PageViewer from "../components/PageViewer";
 import SearchSection from "../components/SearchSection";
 import AIAssistantSection from "../components/AIAssistantSection";
 import TranslateSection from "../components/TranslateSection";
+import apiClient from "../services/apiClient";
 
 export default function Home(){
   const [documents, setDocuments] = useState([]);
@@ -12,9 +13,34 @@ export default function Home(){
   const [selectedPageIndex, setSelectedPageIndex] = useState(0);
   const [selectedText, setSelectedText] = useState("");
   const [searchMatches, setSearchMatches] = useState({});
+  const [availableLanguages, setAvailableLanguages] = useState([]);
+  const [errorMessage, setErrorMessage] = useState(null);
+
+  useEffect(() => {
+    // Fetch available languages on component mount
+    const fetchLanguages = async () => {
+      try {
+        const response = await apiClient.getAvailableLanguages();
+        setAvailableLanguages(response.languages);
+      } catch (error) {
+        console.error("Failed to fetch languages:", error);
+        // Set default languages if fetch fails
+        setAvailableLanguages([
+          { code: "en", name: "English", native_name: "English" },
+          { code: "pl", name: "Polish", native_name: "Polski" }
+        ]);
+      }
+    };
+    fetchLanguages();
+  }, []);
 
   const handleDocumentsReady = (docs) => {
-    setDocuments(docs);
+    // Add default language to each document
+    const docsWithLanguage = docs.map(doc => ({
+      ...doc,
+      language: "en" // Default language
+    }));
+    setDocuments(docsWithLanguage);
     setSelectedDocIndex(0);
     setSelectedPageIndex(0);
   };
@@ -26,6 +52,20 @@ export default function Home(){
 
   const handleSelectPage = (pageIdx) => {
     setSelectedPageIndex(pageIdx);
+  };
+
+  const handleLanguageChange = async (document_id, docIdx, languageCode) => {
+    try {
+      await apiClient.changeDocumentLanguage(document_id, languageCode);
+      setDocuments(prev => prev.map((doc, idx) =>
+        idx === docIdx ? { ...doc, language: languageCode } : doc
+      ));
+      setErrorMessage(null); // Clear any previous errors
+    } catch (error) {
+      setErrorMessage(`Failed to change language: ${error.message}`);
+      // Auto-hide error after 5 seconds
+      setTimeout(() => setErrorMessage(null), 5000);
+    }
   };
 
   const handleUpdateText = (document_id, page_idx, newText) => {
@@ -105,11 +145,27 @@ export default function Home(){
           </div>
         </div>
 
+        {errorMessage && (
+          <div style={{
+            marginTop: 12,
+            padding: 12,
+            backgroundColor: "rgba(255, 0, 0, 0.1)",
+            border: "1px solid rgba(255, 0, 0, 0.3)",
+            borderRadius: 6,
+            color: "#ff6b6b",
+            fontSize: 13
+          }}>
+            {errorMessage}
+          </div>
+        )}
+
         <div style={{marginTop:12}}>
           <DocumentList
             documents={documents}
             selectedIndex={selectedDocIndex}
             onSelect={handleSelectDocument}
+            availableLanguages={availableLanguages}
+            onLanguageChange={handleLanguageChange}
           />
         </div>
 
@@ -130,6 +186,7 @@ export default function Home(){
       <div>
         <PageViewer
           key={`${selectedDocIndex}-${selectedPageIndex}`}
+          document={currentDocument}
           page={currentPage}
           onUpdateText={handleUpdateText}
           onDownloadText={handleDownloadText}

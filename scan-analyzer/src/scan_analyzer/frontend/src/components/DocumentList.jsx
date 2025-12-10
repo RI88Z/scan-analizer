@@ -1,9 +1,14 @@
 import React from "react";
 
-export default function DocumentList({ documents, selectedIndex, onSelect }) {
+export default function DocumentList({ documents, selectedIndex, onSelect, availableLanguages = [], onLanguageChange }) {
   if (!documents || documents.length === 0) {
     return <div className="card">No documents loaded.</div>;
   }
+
+  const handleLanguageSelect = (e, docIdx) => {
+    e.stopPropagation(); // Prevent document selection when changing language
+    onLanguageChange(documents[docIdx].document_id, docIdx, e.target.value);
+  };
 
   return (
     <div className="pages-panel">
@@ -27,10 +32,30 @@ export default function DocumentList({ documents, selectedIndex, onSelect }) {
                     PDF
                   </div>
                 ))}
-                <div style={{ display: "flex", flexDirection: "column" }}>
+                <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
                   <div style={{ fontSize: 14 }}>{doc.file_name}</div>
-                  <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                    {doc.pages.length} page{doc.pages.length !== 1 ? 's' : ''}
+                  <div style={{ fontSize: 12, color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: 8 }}>
+                    <span>{doc.pages.length} page{doc.pages.length !== 1 ? 's' : ''}</span>
+                    <select
+                      value={doc.language || "en"}
+                      onChange={(e) => handleLanguageSelect(e, i)}
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        padding: "2px 6px",
+                        fontSize: 11,
+                        backgroundColor: "var(--bg-secondary)",
+                        color: "var(--text-primary)",
+                        border: "1px solid var(--border)",
+                        borderRadius: "4px",
+                        cursor: "pointer"
+                      }}
+                    >
+                      {availableLanguages.map((lang) => (
+                        <option key={lang.code} value={lang.code}>
+                          {lang.name} ({lang.code})
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               </div>

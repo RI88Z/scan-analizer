@@ -8,6 +8,7 @@ from .ocr import run_ocr
 import tempfile
 from .rag import VectorDBManager, RAGAgent, ConversationManager
 from .searchers.keyword_search import ExactSearcher, SemanticSearcher
+from .config import get_all_languages, is_valid_language_code, get_available_language_codes, get_default_language_code
 import os
 from pathlib import Path
 
@@ -39,11 +40,12 @@ class DocumentUploadResponse(BaseModel):
     document_id: str
     file_name: str
     page_count: int
+    language: str
     status: str
 
 class OCRRequest(BaseModel):
     document_id: str
-    language: str = "eng"
+    language: str = "en"
 
 class OCRResponse(BaseModel):
     document_id: str
@@ -58,7 +60,7 @@ class SearchRequest(BaseModel):
 class SemanticSearchRequest(BaseModel):
     query: str
     text: str
-    language: str = "eng"
+    language: str = "en"
     window_buffer_size: int = 0
     threshold: float = 0.7
 
@@ -94,8 +96,13 @@ def read_root():
 
 # endpoints for file loading
 
+@app.get("/api/documents/languages")
+def get_available_languages():
+    """Get list of available OCR languages"""
+    return {"languages": get_all_languages()}
+
 @app.post("/api/documents/upload", response_model=DocumentUploadResponse)
-async def upload_document(file: UploadFile = File(...)):
+async def upload_document(file: UploadFile = File(...), language: str = "en"):
     """Upload image or PDF file for processing"""
     try:
         suffix = Path(file.filename).suffix
@@ -105,6 +112,11 @@ async def upload_document(file: UploadFile = File(...)):
             tmp_path = tmp_file.name
         document = load_file(tmp_path)
 
+        if not is_valid_language_code(language):
+            # Use default document language if passed is wrong
+            language = get_default_language_code(language)            
+        document.language = language
+
         uploaded_documents[document.id] = document
 
         os.unlink(tmp_path)
@@ -112,6 +124,7 @@ async def upload_document(file: UploadFile = File(...)):
             document_id=document.id,
             file_name=file.filename,
             page_count=document.page_num,
+            language=document.language,
             status="uploaded"
         )
     except Exception as e:
@@ -128,6 +141,9 @@ def get_document_info(document_id: str):
         "document_id": doc.id,
         "file_path": doc.file_path,
         "page_count": doc.page_num,
+        "language": doc.language,
+        "ocr_read": doc.ocr_language_used is None,
+        "ocr_language_used": doc.ocr_language_used,
         "pages": [
             {
                 "page_idx": page.page_idx,
@@ -147,33 +163,14 @@ def list_documents():
             {
                 "document_id": doc.id,
                 "file_path": doc.file_path,
-                "page_count": doc.page_num
+                "page_count": doc.page_num,
+                "language": doc.language,
+                "ocr_read": doc.ocr_language_used is None,
+                "ocr_language_used": doc.ocr_language_used,
             }
             for doc in uploaded_documents.values()
         ]
     }
-
-
-# OCR Endpoints
-
-
-@app.post("/api/ocr/process", response_model=OCRResponse)
-def process_ocr(request: OCRRequest):
-    """Run OCR on an uploaded document"""
-    if request.document_id not in uploaded_documents:
-        raise HTTPException(status_code=404, detail="Document not found")
-
-    try:
-        document = uploaded_documents[request.document_id]
-        run_ocr(document, lang=request.language)
-
-        return OCRResponse(
-            document_id=document.id,
-            pages_processed=document.page_num,
-            status="completed"
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"OCR processing failed:: {str(e)}")
 
 @app.get("/api/documents/{document_id}/text")
 def get_document_text(document_id: str, page_idx: Optional[int] = None):
@@ -220,6 +217,46 @@ def update_page_text(document_id: str, page_idx: int, request: UpdatePageTextReq
         "status": "updated"
     }
 
+@app.put("/api/documents/{document_id}/language/{language_code}")
+def set_document_language(document_id: str, language_code: str):
+    """Set documents language"""
+    if document_id not in uploaded_documents:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    if not is_valid_language_code(language_code):
+        raise HTTPException(status_code=400, detail=f"Invalid language code. Available codes: {", ".join(get_available_language_codes())}")
+    
+    document = uploaded_documents[document_id]
+    document.language = language_code
+
+    return {
+        "document_id": document_id,
+        "status": "updated"
+    }
+
+
+# OCR Endpoints
+
+@app.post("/api/ocr/process", response_model=OCRResponse)
+def process_ocr(request: OCRRequest):
+    """Run OCR on an uploaded document"""
+    if request.document_id not in uploaded_documents:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    if not is_valid_language_code(request.language):
+        raise HTTPException(status_code=400, detail=f"Invalid language code: {request.language}")
+
+    try:
+        document = uploaded_documents[request.document_id]
+        run_ocr(document, lang=request.language)
+
+        return OCRResponse(
+            document_id=document.id,
+            pages_processed=document.page_num,
+            status="completed"
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"OCR processing failed:: {str(e)}")
 
 # search endpoints
 
@@ -250,7 +287,6 @@ def semantic_search(request: SemanticSearchRequest):
     try:
         searcher = request.app.state.semantic_searchers.get(request.language)
         if searcher is None:
-            print("Loading semantic searcher for language: ", request.language)
             searcher = SemanticSearcher(request.language)
             request.app.state.semantic_searchers[request.language] = searcher  
 
