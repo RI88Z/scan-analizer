@@ -8,6 +8,7 @@ from sentence_transformers import SentenceTransformer
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from .exceptions import CollectionNotFoundError
+from scan_analyzer.file_loaders import Document, Page
 
 
 class VectorDBManager:
@@ -94,31 +95,202 @@ class VectorDBManager:
         chunks_added = 0
 
         for document in documents:
-            for page_idx, page in enumerate(document.pages):
+            for page in document.pages:
                 if page.text is None or not page.text.strip():
                     continue
 
                 chunks = text_splitter.split_text(page.text)
                 for chunk_idx, chunk in enumerate(chunks):
-                    chunk_id = f"{document.id}-{page_idx}-{chunk_idx}"
+                    chunk_id = f"{document.id}-{page.page_idx}-{chunk_idx}"
                     chunk_embedding = self.model.encode(chunk).tolist()
 
-                    collection.add(
-                        ids=[chunk_id],
-                        embeddings=[chunk_embedding],
-                        documents=[chunk],
-                        metadatas=[
-                            {
-                                "doc": document.id,
-                                "page": page_idx,
-                                "chunk": chunk_idx,
-                                "chunk_length": len(chunk),
-                            }
-                        ],
+                    self._collection_add(
+                        collection=collection,
+                        chunk_id=chunk_id,
+                        chunk_embedding=chunk_embedding,
+                        chunk=chunk,
+                        document_id=document.id,
+                        page=page,
+                        chunk_idx=chunk_idx
                     )
+
                     chunks_added += 1
 
         return chunks_added
+    
+    def add_page(
+        self,
+        document_id: str,
+        page: Page,
+        collection_id: str,
+        chunk_size: Optional[int] = None,
+        overlap: Optional[int] = None
+    ) -> int:
+        """Add a single page to a collection with automatic chunking and embedding.
+
+        Args:
+            document_id: ID of the document this page belongs to
+            page: Page object to add
+            collection_id: ID of the collection to add the page to
+            chunk_size: Custom chunk size (uses default if None)
+            overlap: Custom chunk overlap (uses default if None)
+
+        Returns:
+            int: Number of chunks added
+
+        Raises:
+            ValueError: If collection_id is empty
+        """
+        if not collection_id or not collection_id.strip():
+            raise ValueError("collection_id cannot be empty")
+
+        chunk_size = chunk_size or self.chunk_size
+        overlap = overlap or self.chunk_overlap
+
+        text_splitter = RecursiveCharacterTextSplitter(
+            chunk_size=chunk_size,
+            chunk_overlap=overlap,
+            length_function=len,
+            separators=["\n\n", "\n", ". ", " ", ""],
+        )
+
+        collection = self.client.get_or_create_collection(collection_id)
+        chunks_added = 0
+
+        if page.text is None or not page.text.strip():
+            return 0
+
+        chunks = text_splitter.split_text(page.text)
+        for chunk_idx, chunk in enumerate(chunks):
+            chunk_id = f"{document_id}-{page.page_idx}-{chunk_idx}"
+            chunk_embedding = self.model.encode(chunk).tolist()
+
+            self._collection_add(
+                collection=collection,
+                chunk_id=chunk_id,
+                chunk_embedding=chunk_embedding,
+                chunk=chunk,
+                document_id=document_id,
+                page=page,
+                chunk_idx=chunk_idx
+            )
+
+            chunks_added += 1
+
+        return chunks_added
+
+    def _collection_add(self, collection, chunk_id, chunk_embedding, chunk, document_id, page, chunk_idx):
+        """Helper method to add a chunk to a collection.
+
+        Args:
+            collection: ChromaDB collection object
+            chunk_id: Unique identifier for the chunk
+            chunk_embedding: Embedding vector for the chunk
+            chunk: Text content of the chunk
+            document_id: ID of the document
+            page: Page object
+            chunk_idx: Index of the chunk within the page
+        """
+        collection.add(
+            ids=[chunk_id],
+            embeddings=[chunk_embedding],
+            documents=[chunk],
+            metadatas=[
+                {
+                    "doc": document_id,
+                    "page": page.page_idx,
+                    "chunk": chunk_idx,
+                    "chunk_length": len(chunk),
+                }
+            ],
+        )
+
+    def remove_document(self, document_id: str, collection_id: str) -> None:
+        """Remove all chunks of a document from a collection.
+
+        Args:
+            document_id: ID of the document to remove
+            collection_id: ID of the collection
+
+        Raises:
+            CollectionNotFoundError: If collection doesn't exist
+        """
+        try:
+            collection = self.client.get_collection(collection_id)
+        except Exception:
+            raise CollectionNotFoundError(collection_id)
+
+        collection.delete(where={"doc": document_id})
+
+    def remove_page(self, document_id: str, page_idx: int, collection_id: str) -> None:
+        """Remove all chunks of a page in a given document from a collection.
+
+        Args:
+            document_id: ID of the document
+            page_idx: Index of the page in the document
+            collection_id: ID of the collection
+
+        Raises:
+            CollectionNotFoundError: If collection doesn't exist
+        """
+        try:
+            collection = self.client.get_collection(collection_id)
+        except Exception:
+            raise CollectionNotFoundError(collection_id)
+
+        collection.delete(where={
+            "$and": [
+               {"doc": document_id},
+               {"page": page_idx}
+            ]
+        })
+
+    def update_document(self, document: Any, collection_id: str) -> int:
+        """Update a document in a collection by removing old chunks and adding new ones.
+
+        Args:
+            document: Document object to update
+            collection_id: ID of the collection
+
+        Returns:
+            int: Number of chunks added
+
+        Raises:
+            CollectionNotFoundError: If collection doesn't exist
+        """
+        self.remove_document(document.id, collection_id)
+
+        chunks_added = self.add_documents(
+            documents=[document],
+            collection_id=collection_id,
+        )
+
+        return chunks_added
+
+    def update_page(self, document_id: str, page: Page, collection_id: str) -> int:
+        """Update a page in a collection by removing old chunks and adding new ones.
+
+        Args:
+            document_id: ID of the document this page belongs to
+            page: Page object with updated content
+            collection_id: ID of the collection
+
+        Returns:
+            int: Number of chunks added
+
+        Raises:
+            CollectionNotFoundError: If collection doesn't exist
+        """
+        self.remove_page(document_id, page.page_idx, collection_id)
+
+        chunks_added = self.add_page(
+            document_id=document_id,
+            page=page,
+            collection_id=collection_id,
+        )
+
+        return chunks_added
+
 
     def search(
         self, query: str, collection_id: str, top_k: int = 3
