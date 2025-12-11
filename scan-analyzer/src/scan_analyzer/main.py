@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import FastAPI, File, UploadFile, HTTPException, Form
+from fastapi import FastAPI, File, UploadFile, HTTPException, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from .file_loaders import load_file, Document
@@ -260,13 +260,13 @@ def process_ocr(request: OCRRequest):
 # search endpoints
 
 @app.post("/api/search/exact", response_model=List[TextMatch])
-def exact_search(request: SearchRequest):
+def exact_search(body: SearchRequest, request: Request):
     """Perform exact text search"""
     try:
         matches = request.app.state.exact_searcher.search(
-            request.query,
-            request.text,
-            case_sensitive=request.case_sensitive
+            body.query,
+            body.text,
+            case_sensitive=body.case_sensitive
         )
         return [
             TextMatch(
@@ -281,19 +281,19 @@ def exact_search(request: SearchRequest):
         raise HTTPException(status_code=500, detail=f"Search failed: {str(e)}")
 
 @app.post("/api/search/semantic", response_model=List[TextMatch])
-def semantic_search(request: SemanticSearchRequest):
+def semantic_search(body: SemanticSearchRequest, request: Request):
     """Perform semantic text search."""
     try:
-        searcher = request.app.state.semantic_searchers.get(request.language)
+        searcher = request.app.state.semantic_searchers.get(body.language)
         if searcher is None:
-            searcher = SemanticSearcher(request.language)
-            request.app.state.semantic_searchers[request.language] = searcher  
+            searcher = SemanticSearcher(body.language)
+            request.app.state.semantic_searchers[body.language] = searcher
 
         matches = searcher.search(
-            request.query,
-            request.text,
-            window_buffer_size=request.window_buffer_size,
-            threshold=request.threshold
+            body.query,
+            body.text,
+            window_buffer_size=body.window_buffer_size,
+            threshold=body.threshold
         )
         return [
             TextMatch(
