@@ -5,7 +5,8 @@ from .languages import (
     get_all_languages,
     is_valid_language_code,
     get_available_language_codes,
-    get_default_language_code
+    get_default_language_code,
+    get_ocr_code
 )
 
 __all__ = [
@@ -15,5 +16,6 @@ __all__ = [
     "get_all_languages",
     "is_valid_language_code",
     "get_available_language_codes",
-    "get_default_language_code"
+    "get_default_language_code",
+    "get_ocr_code"
 ]
