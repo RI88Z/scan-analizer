@@ -51,6 +51,7 @@ class OCRResponse(BaseModel):
     document_id: str
     pages_processed: int
     status: str
+    language: str
 
 class SearchRequest(BaseModel):
     query: str
@@ -243,16 +244,14 @@ def process_ocr(request: OCRRequest):
     if request.document_id not in uploaded_documents:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    if not is_valid_language_code(request.language):
-        raise HTTPException(status_code=400, detail=f"Invalid language code: {request.language}")
-
     try:
         document = uploaded_documents[request.document_id]
-        run_ocr(document, lang=request.language)
+        run_ocr(document)
 
         return OCRResponse(
             document_id=document.id,
             pages_processed=document.page_num,
+            language=document.language,
             status="completed"
         )
     except Exception as e:

@@ -23,7 +23,7 @@ def preprocess_image(img: Image.Image) -> Image.Image:
     return img
 
 
-def extract_text_from_image(img: Image.Image, lang: str = "en") -> str:
+def extract_text_from_image(img: Image.Image, lang: str = "eng") -> str:
     """
     Recognizes text in an image using Tesseract OCR.
     Raises exceptions if problems occur.
