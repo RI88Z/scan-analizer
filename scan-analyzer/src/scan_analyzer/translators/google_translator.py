@@ -1,15 +1,24 @@
-# translator/google_translator.py
-from googletrans import Translator as GoogleTrans
+from deep_translator import GoogleTranslator as DeepGoogleTranslator
+
 from .base_translator import BaseTranslator
 
+
 class GoogleTranslator(BaseTranslator):
-    """Translator implementation using Google Translate API."""
+    """Translator implementation using deep-translator (Google provider)."""
 
     def __init__(self):
-        self.client = GoogleTrans()
+        pass
 
-    def translate_text(self, text: str, target_lang: str, source_lang: str | None = None) -> str:
-        if not text.strip():
-            return text
-        result = self.client.translate(text, src=source_lang or "auto", dest=target_lang)
-        return result.text
+    def translate_text(
+        self, text: str, target_lang: str, source_lang: str | None = None
+    ) -> str:
+        if not text or not text.strip():
+            return ""
+
+        try:
+            source = source_lang if source_lang else "auto"
+
+            translator = DeepGoogleTranslator(source=source, target=target_lang)
+            return translator.translate(text)
+        except Exception as e:
+            raise e

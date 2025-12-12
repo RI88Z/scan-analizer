@@ -1,6 +1,6 @@
-# translator/translator_factory.py
-from .google_translator import GoogleTranslator
 from .deepl_translator import DeepLTranslator
+from .google_translator import GoogleTranslator
+
 
 def get_translator(provider: str = "google"):
     """Returns an instance of the specified translator provider."""

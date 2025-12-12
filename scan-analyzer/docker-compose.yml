@@ -1,3 +1,46 @@
+# version: '3.8'
+
+# services:
+#   backend:
+#     build:
+#       context: .
+#       dockerfile: Dockerfile
+#     volumes: # development only
+#       - ./src:/app/src
+#     container_name: scan-analyzer-app
+#     ports:
+#       - "8000:8000"
+#     environment:
+#       - ENVIRONMENT=development
+#       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+#     env_file:
+#       - .env
+#     restart: unless-stopped
+#     networks:
+#       - scan-analyzer-network
+
+#   frontend:
+#     build:
+#       context: ./src/scan_analyzer/frontend
+#       dockerfile: Dockerfile
+#     volumes:  # development only
+#         - ./src/scan_analyzer/frontend/src:/app/src
+#         - ./src/scan_analyzer/frontend/public:/app/public
+#     container_name: scan-analyzer-frontend
+#     ports:
+#       - "3000:3000"
+#     environment:
+#       - REACT_APP_API_URL=http://localhost:8000
+#     depends_on:
+#       - backend
+#     restart: unless-stopped
+#     networks:
+#       - scan-analyzer-network
+
+# networks:
+#   scan-analyzer-network:
+#     driver: bridge
+
 version: '3.8'
 
 services:
@@ -5,16 +48,23 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    volumes: # development only
-      - ./src:/app/src
-    container_name: scan-analyzer-app
+    container_name: scan-analyzer-backend
     ports:
       - "8000:8000"
-    environment:
-      - ENVIRONMENT=development
-      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+    volumes:
+      # 1. Kod źródłowy (Hot Reload) - zmiany w plikach na Windowsie resetują serwer
+      - ./src:/app/src
+      # 2. Baza wektorowa (Persystencja) - restart kontenera nie usunie bazy
+      - ./vector_db:/app/vector_db
+      # 3. Konfiguracja projektu (opcjonalnie, dla podglądu)
+      - ./pyproject.toml:/app/pyproject.toml
     env_file:
       - .env
+    environment:
+      - ENVIRONMENT=development
+      # Przekazujemy klucze z pliku .env do wnętrza kontenera
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - DEEPL_API_KEY=${DEEPL_API_KEY}
     restart: unless-stopped
     networks:
       - scan-analyzer-network
@@ -23,9 +73,11 @@ services:
     build:
       context: ./src/scan_analyzer/frontend
       dockerfile: Dockerfile
-    volumes:  # development only
-        - ./src/scan_analyzer/frontend/src:/app/src
-        - ./src/scan_analyzer/frontend/public:/app/public
+    volumes:
+      - ./src/scan_analyzer/frontend/src:/app/src
+      - ./src/scan_analyzer/frontend/public:/app/public
+      # Rozwiązanie problemu "node_modules" wewnątrz kontenera:
+      - /app/node_modules
     container_name: scan-analyzer-frontend
     ports:
       - "3000:3000"

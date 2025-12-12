@@ -1,7 +1,9 @@
-# translator/deepl_translator.py
 import os
+
 import deepl
+
 from .base_translator import BaseTranslator
+
 
 class DeepLTranslator(BaseTranslator):
     """Translator implementation using DeepL API."""
@@ -9,10 +11,14 @@ class DeepLTranslator(BaseTranslator):
     def __init__(self, api_key: str | None = None):
         self.api_key = api_key or os.getenv("DEEPL_API_KEY")
         if not self.api_key:
-            raise ValueError("Brak klucza API dla DeepL. Ustaw zmienną środowiskową DEEPL_API_KEY.")
+            raise ValueError(
+                "Brak klucza API dla DeepL. Ustaw zmienną środowiskową DEEPL_API_KEY."
+            )
         self.client = deepl.Translator(self.api_key)
 
-    def translate_text(self, text: str, target_lang: str, source_lang: str | None = None) -> str:
+    def translate_text(
+        self, text: str, target_lang: str, source_lang: str | None = None
+    ) -> str:
         if not text.strip():
             return text
         result = self.client.translate_text(
