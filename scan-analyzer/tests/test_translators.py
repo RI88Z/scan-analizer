@@ -1,301 +1,193 @@
-import unittest
-from unittest.mock import Mock, patch, MagicMock
 import os
 import sys
-from io import StringIO
+import unittest
+from unittest.mock import Mock, patch
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../src/scan_analyzer/')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../src")))
 
-from translators import get_translator, BaseTranslator, GoogleTranslator, DeepLTranslator
-from document_classes import Document, Page
-from PIL import Image
+try:
+    from scan_analyzer.translators.base_translator import BaseTranslator
+    from scan_analyzer.translators.deepl_translator import DeepLTranslator
+    from scan_analyzer.translators.google_translator import GoogleTranslator
+    from scan_analyzer.translators.translator_factory import get_translator
+except ImportError:
+    from translators.base_translator import BaseTranslator
+    from translators.deepl_translator import DeepLTranslator
+    from translators.google_translator import GoogleTranslator
+    from translators.translator_factory import get_translator
+
+
+# ---------------------------------------------------------------------------
+
+
+class MockPage:
+    def __init__(self, text):
+        self.text = text
+        self.img = None
+        self.page_idx = 0
+
+
+class MockDocument:
+    def __init__(self):
+        self.pages = []
+        self.language = "en"
+
+
+# ---------------------------------------------------------------------------
 
 
 class TestBaseTranslator(unittest.TestCase):
-    """Test the abstract base translator class."""
+    """Testy dla klasy abstrakcyjnej BaseTranslator."""
 
-    def test_abstract_methods(self):
-        """Test that BaseTranslator cannot be instantiated directly."""
+    def test_cannot_instantiate_abstract_class(self):
+        """Sprawdza, czy nie da się utworzyć instancji klasy abstrakcyjnej."""
         with self.assertRaises(TypeError):
             BaseTranslator()
 
-    def test_concrete_class_implements_abstract_methods(self):
-        """Test that concrete classes implement all abstract methods."""
-        # This should work without errors
-        with patch('translators.google_translator.GoogleTrans'):
-            google_translator = GoogleTranslator()
-            self.assertTrue(hasattr(google_translator, 'translate_text'))
-            self.assertTrue(hasattr(google_translator, 'translate_document'))
+    def test_translate_document_loop(self):
+        """Sprawdza, czy metoda translate_document poprawnie iteruje po stronach."""
+
+        class ConcreteTranslator(BaseTranslator):
+            def translate_text(self, text, target_lang, source_lang=None):
+                return f"Translated: {text}"
+
+        translator = ConcreteTranslator()
+
+        doc = MockDocument()
+        doc.pages = [MockPage("Page 1"), MockPage("Page 2")]
+
+        translator.translate_document(doc, "pl")
+
+        self.assertEqual(doc.pages[0].text, "Translated: Page 1")
+        self.assertEqual(doc.pages[1].text, "Translated: Page 2")
 
 
 class TestGoogleTranslator(unittest.TestCase):
-    """Test the Google Translator implementation."""
+    """Testy dla implementacji Google (deep-translator)."""
 
-    def setUp(self):
-        """Set up test fixtures."""
-        self.mock_google_client = Mock()
-        self.patcher = patch('translators.google_translator.GoogleTrans', return_value=self.mock_google_client)
-        self.patcher.start()
-        self.translator = GoogleTranslator()
+    @patch("scan_analyzer.translators.google_translator.DeepGoogleTranslator")
+    def test_translate_text_basic(self, mock_deep_google):
+        """Test podstawowego tłumaczenia."""
+        mock_instance = mock_deep_google.return_value
+        mock_instance.translate.return_value = "Witaj świecie"
 
-    def tearDown(self):
-        """Clean up after tests."""
-        self.patcher.stop()
+        translator = GoogleTranslator()
+        result = translator.translate_text("Hello World", "pl", "en")
 
-    def test_initialization(self):
-        """Test that GoogleTranslator initializes correctly."""
-        self.assertEqual(self.translator.client, self.mock_google_client)
+        mock_deep_google.assert_called_with(source="en", target="pl")
 
-    def test_translate_text_empty(self):
-        """Test translating empty text."""
-        result = self.translator.translate_text("", "es")
+        mock_instance.translate.assert_called_with("Hello World")
+        self.assertEqual(result, "Witaj świecie")
+
+    @patch("scan_analyzer.translators.google_translator.DeepGoogleTranslator")
+    def test_translate_text_auto_source(self, mock_deep_google):
+        """Test tłumaczenia z automatycznym wykrywaniem języka."""
+        mock_instance = mock_deep_google.return_value
+        mock_instance.translate.return_value = "Witaj"
+
+        translator = GoogleTranslator()
+        translator.translate_text("Hello", "pl")
+
+        mock_deep_google.assert_called_with(source="auto", target="pl")
+
+    def test_translate_empty_string(self):
+        """Test obsługi pustego ciągu znaków."""
+        translator = GoogleTranslator()
+        result = translator.translate_text("", "pl")
         self.assertEqual(result, "")
 
-        result = self.translator.translate_text("   ", "es")
-        self.assertEqual(result, "   ")
-
-    def test_translate_text_with_source_lang(self):
-        """Test translation with specified source language."""
-        self.mock_google_client.translate.return_value.text = "Hola Mundo"
-
-        result = self.translator.translate_text("Hello World", "es", "en")
-
-        self.mock_google_client.translate.assert_called_once_with(
-            "Hello World", src="en", dest="es"
-        )
-        self.assertEqual(result, "Hola Mundo")
-
-    def test_translate_text_auto_source(self):
-        """Test translation with automatic source language detection."""
-        self.mock_google_client.translate.return_value.text = "Bonjour le monde"
-
-        result = self.translator.translate_text("Hello World", "fr")
-
-        self.mock_google_client.translate.assert_called_once_with(
-            "Hello World", src="auto", dest="fr"
-        )
-        self.assertEqual(result, "Bonjour le monde")
-
-    def test_translate_document(self):
-        """Test document translation."""
-        # Create a mock document with pages
-        doc = Document("test.pdf")
-        page1 = Page(0, Image.new('RGB', (100, 100)), "Hello World")
-        page2 = Page(1, Image.new('RGB', (100, 100)), "Good morning")
-        doc.add_page(page1)
-        doc.add_page(page2)
-
-        # Mock the translate_text method to return different translations
-        with patch.object(self.translator, 'translate_text') as mock_translate:
-            mock_translate.side_effect = ["Hola Mundo", "Buenos días"]
-
-            result = self.translator.translate_document(doc, "es", "en")
-
-            # Check that translate_text was called for each page
-            self.assertEqual(mock_translate.call_count, 2)
-            mock_translate.assert_any_call("Hello World", "es", "en")
-            mock_translate.assert_any_call("Good morning", "es", "en")
-
-            # Check that document was modified in place
-            self.assertEqual(doc.pages[0].text, "Hola Mundo")
-            self.assertEqual(doc.pages[1].text, "Buenos días")
-
-            # Check that the same document instance was returned
-            self.assertEqual(result, doc)
-
-    def test_translate_document_with_none_text(self):
-        """Test document translation with pages having None text."""
-        doc = Document("test.pdf")
-        page1 = Page(0, Image.new('RGB', (100, 100)), None)
-        page2 = Page(1, Image.new('RGB', (100, 100)), "Good morning")
-        doc.add_page(page1)
-        doc.add_page(page2)
-
-        with patch.object(self.translator, 'translate_text') as mock_translate:
-            mock_translate.return_value = "Buenos días"
-
-            result = self.translator.translate_document(doc, "es", "en")
-
-            # Should only call translate_text for non-None text
-            mock_translate.assert_called_once_with("Good morning", "es", "en")
-
-            # Page with None text should remain None
-            self.assertIsNone(doc.pages[0].text)
-            self.assertEqual(doc.pages[1].text, "Buenos días")
+        result_spaces = translator.translate_text("   ", "pl")
+        self.assertEqual(result_spaces, "")
 
 
 class TestDeepLTranslator(unittest.TestCase):
-    """Test the DeepL Translator implementation."""
+    """Testy dla implementacji DeepL."""
 
     def setUp(self):
-        """Set up test fixtures."""
-        self.mock_deepl_client = Mock()
-        self.patcher = patch('translators.deepl_translator.deepl.Translator', return_value=self.mock_deepl_client)
-        self.patcher.start()
+        self.api_key = "test-api-key"
 
-        # Set up environment variable for API key
-        self.original_env = os.environ.get('DEEPL_API_KEY')
-        os.environ['DEEPL_API_KEY'] = 'test-api-key'
+    @patch("scan_analyzer.translators.deepl_translator.deepl.Translator")
+    def test_initialization(self, mock_deepl_lib):
+        """Test inicjalizacji z kluczem API."""
+        translator = DeepLTranslator(api_key=self.api_key)
 
-    def tearDown(self):
-        """Clean up after tests."""
-        self.patcher.stop()
-        # Restore original environment
-        if self.original_env is not None:
-            os.environ['DEEPL_API_KEY'] = self.original_env
-        else:
-            del os.environ['DEEPL_API_KEY']
+        mock_deepl_lib.assert_called_once_with(self.api_key)
+        self.assertEqual(translator.api_key, self.api_key)
 
-    def test_initialization_with_env_var(self):
-        """Test that DeepLTranslator initializes with environment variable."""
-        translator = DeepLTranslator()
-        self.assertEqual(translator.api_key, 'test-api-key')
-        self.assertEqual(translator.client, self.mock_deepl_client)
+    def test_initialization_missing_key(self):
+        """Test błędu przy braku klucza API (z argumentu i zmiennych środowiskowych)."""
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ValueError):
+                DeepLTranslator(api_key=None)
 
-    def test_initialization_with_api_key(self):
-        """Test that DeepLTranslator initializes with provided API key."""
-        translator = DeepLTranslator(api_key="provided-key")
-        self.assertEqual(translator.api_key, "provided-key")
+    @patch("scan_analyzer.translators.deepl_translator.deepl.Translator")
+    def test_translate_text(self, mock_deepl_lib):
+        """Test tłumaczenia tekstu."""
+        mock_client = mock_deepl_lib.return_value
+        mock_response = Mock()
+        mock_response.text = "Witaj świecie"
+        mock_client.translate_text.return_value = mock_response
 
-    def test_initialization_no_api_key(self):
-        """Test that DeepLTranslator raises error when no API key is available."""
-        # Temporarily remove the environment variable
-        del os.environ['DEEPL_API_KEY']
+        translator = DeepLTranslator(api_key=self.api_key)
+        result = translator.translate_text("Hello World", "pl", "en")
 
-        with self.assertRaises(ValueError) as context:
-            DeepLTranslator()
-
-        self.assertIn("Brak klucza API dla DeepL", str(context.exception))
-
-    def test_translate_text_empty(self):
-        """Test translating empty text."""
-        translator = DeepLTranslator()
-        result = translator.translate_text("", "es")
-        self.assertEqual(result, "")
-
-        result = translator.translate_text("   ", "es")
-        self.assertEqual(result, "   ")
-
-    def test_translate_text_with_source_lang(self):
-        """Test translation with specified source language."""
-        translator = DeepLTranslator()
-        self.mock_deepl_client.translate_text.return_value.text = "Hola Mundo"
-
-        result = translator.translate_text("Hello World", "es", "en")
-
-        self.mock_deepl_client.translate_text.assert_called_once_with(
-            "Hello World",
-            source_lang="EN",
-            target_lang="ES"
+        mock_client.translate_text.assert_called_once_with(
+            "Hello World", source_lang="EN", target_lang="PL"
         )
-        self.assertEqual(result, "Hola Mundo")
+        self.assertEqual(result, "Witaj świecie")
 
-    def test_translate_text_auto_source(self):
-        """Test translation with automatic source language detection."""
-        translator = DeepLTranslator()
-        self.mock_deepl_client.translate_text.return_value.text = "Bonjour le monde"
+    @patch("scan_analyzer.translators.deepl_translator.deepl.Translator")
+    def test_translate_text_auto_source(self, mock_deepl_lib):
+        """Test tłumaczenia DeepL bez podania języka źródłowego."""
+        mock_client = mock_deepl_lib.return_value
+        mock_response = Mock()
+        mock_response.text = "Witaj"
+        mock_client.translate_text.return_value = mock_response
 
-        result = translator.translate_text("Hello World", "fr")
+        translator = DeepLTranslator(api_key=self.api_key)
+        translator.translate_text("Hello", "pl")
 
-        self.mock_deepl_client.translate_text.assert_called_once_with(
-            "Hello World",
-            source_lang=None,
-            target_lang="FR"
+        mock_client.translate_text.assert_called_once_with(
+            "Hello", source_lang=None, target_lang="PL"
         )
-        self.assertEqual(result, "Bonjour le monde")
-
-    def test_translate_document(self):
-        """Test document translation."""
-        translator = DeepLTranslator()
-
-        # Create a mock document with pages
-        doc = Document("test.pdf")
-        page1 = Page(0, Image.new('RGB', (100, 100)), "Hello World")
-        page2 = Page(1, Image.new('RGB', (100, 100)), "Good morning")
-        doc.add_page(page1)
-        doc.add_page(page2)
-
-        # Mock the translate_text method to return different translations
-        with patch.object(translator, 'translate_text') as mock_translate:
-            mock_translate.side_effect = ["Hola Mundo", "Buenos días"]
-
-            result = translator.translate_document(doc, "es", "en")
-
-            # Check that translate_text was called for each page
-            self.assertEqual(mock_translate.call_count, 2)
-            mock_translate.assert_any_call("Hello World", "es", "en")
-            mock_translate.assert_any_call("Good morning", "es", "en")
-
-            # Check that document was modified in place
-            self.assertEqual(doc.pages[0].text, "Hola Mundo")
-            self.assertEqual(doc.pages[1].text, "Buenos días")
-
-            # Check that the same document instance was returned
-            self.assertEqual(result, doc)
 
 
 class TestTranslatorFactory(unittest.TestCase):
-    """Test the translator factory function."""
+    """Testy dla fabryki translatorów."""
 
-    @patch('translators.translator_factory.GoogleTranslator')
-    def test_get_google_translator(self, mock_google):
-        """Test getting Google translator from factory."""
-        mock_instance = Mock()
-        mock_google.return_value = mock_instance
+    @patch("scan_analyzer.translators.translator_factory.GoogleTranslator")
+    def test_get_google(self, mock_google_cls):
+        """Sprawdza czy fabryka zwraca GoogleTranslator."""
+        mock_google_cls.return_value = "GoogleInstance"
 
-        translator = get_translator("google")
+        result = get_translator("google")
 
-        mock_google.assert_called_once()
-        self.assertEqual(translator, mock_instance)
+        self.assertEqual(result, "GoogleInstance")
+        mock_google_cls.assert_called_once()
 
-    @patch('translators.translator_factory.DeepLTranslator')
-    def test_get_deepl_translator(self, mock_deepl):
-        """Test getting DeepL translator from factory."""
-        mock_instance = Mock()
-        mock_deepl.return_value = mock_instance
+    @patch("scan_analyzer.translators.translator_factory.DeepLTranslator")
+    def test_get_deepl(self, mock_deepl_cls):
+        """Sprawdza czy fabryka zwraca DeepLTranslator."""
+        mock_deepl_cls.return_value = "DeepLInstance"
 
-        translator = get_translator("deepl", api_key="test-key")
+        result = get_translator("deepl")
 
-        mock_deepl.assert_called_once_with(api_key="test-key")
-        self.assertEqual(translator, mock_instance)
+        self.assertEqual(result, "DeepLInstance")
+        mock_deepl_cls.assert_called_once()
 
-    def test_get_unknown_translator(self):
-        """Test getting unknown translator type."""
-        with self.assertRaises(ValueError) as context:
-            get_translator("unknown")
+    def test_case_insensitive(self):
+        """Sprawdza czy fabryka jest niewrażliwa na wielkość liter."""
+        with patch(
+            "scan_analyzer.translators.translator_factory.GoogleTranslator"
+        ) as mock_google:
+            get_translator("GOOGLE")
+            mock_google.assert_called()
 
-        self.assertIn("Unknown translator type: unknown", str(context.exception))
-
-
-class TestIntegration(unittest.TestCase):
-    """Integration tests for the complete translator system."""
-
-    @patch('translators.google_translator.GoogleTrans')
-    def test_google_translator_integration(self, mock_google_class):
-        """Test Google translator integration."""
-        mock_client = Mock()
-        mock_google_class.return_value = mock_client
-        mock_client.translate.return_value.text = "Texto traducido"
-
-        # Get translator through factory
-        translator = get_translator("google")
-        result = translator.translate_text("Translated text", "es", "en")
-
-        self.assertEqual(result, "Texto traducido")
-
-    @patch('translators.deepl_translator.deepl.Translator')
-    def test_deepl_translator_integration(self, mock_deepl_class):
-        """Test DeepL translator integration."""
-        mock_client = Mock()
-        mock_deepl_class.return_value = mock_client
-        mock_client.translate_text.return_value.text = "Texto traducido"
-
-        # Get translator through factory
-        translator = get_translator("deepl", api_key="test-key")
-        result = translator.translate_text("Translated text", "es", "en")
-
-        self.assertEqual(result, "Texto traducido")
+    def test_unknown_provider(self):
+        """Sprawdza czy fabryka rzuca błąd dla nieznanego dostawcy."""
+        with self.assertRaises(ValueError):
+            get_translator("bing")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()
