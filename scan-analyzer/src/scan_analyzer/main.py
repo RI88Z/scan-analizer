@@ -200,6 +200,27 @@ async def upload_document(
         )
 
 
+@app.delete("/api/documents/{document_id}")
+def delete_document(
+    document_id: str,
+    session_id: str = Depends(get_session_id)
+):
+    """Delete document form the session"""
+    if session_id not in uploaded_documents:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    if document_id not in uploaded_documents[session_id]:
+        raise HTTPException(status_code=404, detail="Document not found in session")
+
+    del uploaded_documents[session_id][document_id]
+
+    try:
+        db_manager.remove_document(document_id, session_id)
+    except Exception:
+        ...
+
+    return {"status": "deleted", "document_id": document_id}
+
 @app.get("/api/documents/{document_id}")
 def get_document_info(
     document_id: str,
