@@ -1,28 +1,43 @@
 import React, { useState } from "react";
+import apiClient from "../services/apiClient"; // Importujemy klienta API
 
-export default function TranslateSection({ selectedText, onClearSelection }){
+export default function TranslateSection({ selectedText, onClearSelection }) {
   const [translator, setTranslator] = useState("google");
   const [targetLanguage, setTargetLanguage] = useState("en");
   const [translatedText, setTranslatedText] = useState("");
+  const [isLoading, setIsLoading] = useState(false); // Stan ładowania
+  const [error, setError] = useState(null); // Stan błędu
 
-  const handleTranslate = () => {
+  const handleTranslate = async () => {
     if (!selectedText) return;
 
-    // Placeholder translation
-    const placeholder = translator === "google"
-      ? `[Google Translate] Translation to ${targetLanguage}: "${selectedText}"`
-      : `[DeepL Translate] Translation to ${targetLanguage}: "${selectedText}"`;
+    setIsLoading(true);
+    setError(null);
+    setTranslatedText("");
 
-    setTranslatedText(placeholder);
+    try {
+      const result = await apiClient.translateText(
+        selectedText,
+        targetLanguage,
+        translator
+      );
+      setTranslatedText(result.translated_text);
+    } catch (err) {
+      console.error(err);
+      setError(err.message || "Translation failed");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
+  // Upewnij się, że te języki pokrywają się z tym, co masz w backendzie (languages.py)
   const languages = [
+    { code: "pl", name: "Polish" },
     { code: "en", name: "English" },
+    { code: "de", name: "German" },
     { code: "es", name: "Spanish" },
     { code: "fr", name: "French" },
-    { code: "de", name: "German" },
-    { code: "pl", name: "Polish" },
-    { code: "ja", name: "Japanese" }
+    // { code: "ja", name: "Japanese" } // Odkomentuj tylko jeśli dodałeś to w backendzie!
   ];
 
   return (
@@ -60,34 +75,49 @@ export default function TranslateSection({ selectedText, onClearSelection }){
         </select>
 
         {selectedText && (
-          <div style={{marginBottom: '1rem', padding: '0.5rem', background: 'rgba(0, 243, 255, 0.1)', borderRadius: '6px', fontSize: '0.9rem'}}>
-            <div style={{color: 'var(--neon-blue)', fontSize: '0.8rem', marginBottom: '0.25rem'}}>Selected text:</div>
-            <div style={{fontStyle: 'italic'}}>"{selectedText}"</div>
+          <div style={{ marginBottom: '1rem', padding: '0.5rem', background: 'rgba(0, 243, 255, 0.1)', borderRadius: '6px', fontSize: '0.9rem' }}>
+            <div style={{ color: 'var(--neon-blue)', fontSize: '0.8rem', marginBottom: '0.25rem' }}>Selected text:</div>
+            <div style={{ fontStyle: 'italic', wordBreak: 'break-word' }}>"{selectedText}"</div>
             <button
-              onClick={onClearSelection}
+              onClick={() => {
+                onClearSelection();
+                setTranslatedText(""); // Czyścimy tłumaczenie po odznaczeniu
+                setError(null);
+              }}
               className="small-btn"
-              style={{marginTop: '0.5rem', background: 'rgba(255,255,255,0.1)', fontSize: '0.7rem'}}
+              style={{ marginTop: '0.5rem', background: 'rgba(255,255,255,0.1)', fontSize: '0.7rem' }}
             >
               Clear Selection
             </button>
           </div>
         )}
 
-        <button onClick={handleTranslate} style={{width: '100%'}} disabled={!selectedText}>
-          {selectedText ? 'Translate Selected Text' : 'Select Text to Translate'}
+        {error && (
+          <div style={{ marginBottom: '1rem', padding: '0.5rem', background: 'rgba(255, 0, 0, 0.1)', border: '1px solid rgba(255,0,0,0.3)', borderRadius: '6px', fontSize: '0.8rem', color: '#ff6b6b' }}>
+            Error: {error}
+          </div>
+        )}
+
+        <button
+          onClick={handleTranslate}
+          style={{ width: '100%' }}
+          disabled={!selectedText || isLoading}
+        >
+          {isLoading ? 'Translating...' : (selectedText ? 'Translate Selected Text' : 'Select Text to Translate')}
         </button>
 
         {translatedText && (
-          <div style={{marginTop: '1rem'}}>
-            <div style={{fontSize: '0.9rem', color: 'var(--neon-blue)', marginBottom: '0.5rem'}}>
-              Translation:
+          <div style={{ marginTop: '1rem' }}>
+            <div style={{ fontSize: '0.9rem', color: 'var(--neon-blue)', marginBottom: '0.5rem' }}>
+              Translation ({targetLanguage}):
             </div>
             <div style={{
               padding: '1rem',
               background: 'var(--bg-secondary)',
               borderRadius: '6px',
               fontSize: '0.9rem',
-              border: '1px solid rgba(0, 243, 255, 0.2)'
+              border: '1px solid rgba(0, 243, 255, 0.2)',
+              whiteSpace: 'pre-wrap' // Zachowuje formatowanie tekstu
             }}>
               {translatedText}
             </div>

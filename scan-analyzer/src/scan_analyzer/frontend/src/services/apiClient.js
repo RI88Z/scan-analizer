@@ -234,6 +234,26 @@ class ScanAnalyzerAPI {
     }
     return response.json();
   }
+
+  // ============= TRANSLATOR ENDPOINTS =============
+
+  async translateText(text, targetLanguage, provider = 'google') {
+    const response = await fetch(`${API_BASE_URL}/api/tools/translate-text`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: text,
+        target_language: targetLanguage,
+        provider: provider
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Translation failed');
+    }
+    return response.json();
+  }
 }
 
 export default new ScanAnalyzerAPI();
