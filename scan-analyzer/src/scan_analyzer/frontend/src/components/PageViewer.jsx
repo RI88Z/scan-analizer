@@ -32,7 +32,7 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
       if (result.pages && Array.isArray(result.pages)) {
         result.pages.forEach(pageData => {
           const text = pageData.text || "";
-          onUpdateText(page.document_id, pageData.page_idx, text);
+          onUpdateText(page.document_id, pageData.page_idx, text, true);
         });
       }
     } catch (err) {

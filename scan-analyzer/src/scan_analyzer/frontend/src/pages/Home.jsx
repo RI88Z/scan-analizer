@@ -81,21 +81,25 @@ export default function Home(){
     }
   };
 
-  const handleUpdateText = (document_id, page_idx, newText) => {
-    setDocuments(prev => {
-      return prev.map(doc => {
-        if (doc.document_id !== document_id) return doc;
+const handleUpdateText = (document_id, page_idx, newText, ocrCompleted = false) => {
+  setDocuments(prev => {
+    return prev.map(doc => {
+      if (doc.document_id !== document_id) return doc;
 
-        const pageIndex = doc.pages.findIndex(p => p.page_idx === page_idx);
-        if (pageIndex === -1) return doc;
+      const pageIndex = doc.pages.findIndex(p => p.page_idx === page_idx);
+      if (pageIndex === -1) return doc;
 
-        const updatedPages = [...doc.pages];
-        updatedPages[pageIndex] = { ...updatedPages[pageIndex], text: newText };
+      const updatedPages = [...doc.pages];
+      updatedPages[pageIndex] = {
+        ...updatedPages[pageIndex],
+        text: newText,
+        ...(ocrCompleted && { ocrCompleted: true })
+      };
 
-        return { ...doc, pages: updatedPages };
-      });
+      return { ...doc, pages: updatedPages };
     });
-  };
+  });
+};
 
   const handleDownloadText = (page_idx) => {
     for (const doc of documents) {
