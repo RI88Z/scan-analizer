@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import FastAPI, File, UploadFile, HTTPException, Form, Request
+from fastapi import FastAPI, File, UploadFile, HTTPException, Form, Request, Depends, Header
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from .file_loaders import load_file, Document
@@ -30,8 +30,8 @@ app.add_middleware(
 
 # Managers
 
-db_manager= VectorDBManager(db_path="./vector_db")
-rag_agent = RAGAgent(db_manager, api_key=os.getenv("GOOGLE_API_KEY"))
+db_manager= VectorDBManager(db_path="./vector_db", chunk_size=1024, chunk_overlap=128)
+rag_agent = RAGAgent(db_manager, model="gemini-2.5-flash-lite", api_key=os.getenv("GOOGLE_API_KEY"))
 conversation_managers = {}
 
 # Models for requests and responses
@@ -42,10 +42,6 @@ class DocumentUploadResponse(BaseModel):
     page_count: int
     language: str
     status: str
-
-class OCRRequest(BaseModel):
-    document_id: str
-    language: str = "en"
 
 class OCRResponse(BaseModel):
     document_id: str
@@ -77,8 +73,7 @@ class AddToCollectionRequest(BaseModel):
 
 class RAGQueryRequest(BaseModel):
     query: str
-    collection_id: str
-    session_id: Optional[str] = "default"
+    session_id: str = "default"
 
 class RAGQueryResponse(BaseModel):
     answer: str
@@ -87,7 +82,41 @@ class RAGQueryResponse(BaseModel):
 class UpdatePageTextRequest(BaseModel):
     text: str
 
-uploaded_documents = {}
+# Session-based nested data structures
+uploaded_documents = {}  # session_id -> {document_id -> Document}
+
+# ============================================
+# FastAPI Dependencies for Session Management
+# ============================================
+
+def validate_session_id(session_id: str) -> str:
+    """Validate and sanitize session_id"""
+    if not session_id or session_id.strip() == "":
+        raise HTTPException(status_code=400, detail="session_id is required")
+
+    # Prevent path traversal and injection attacks
+    if "/" in session_id or "\\" in session_id or ".." in session_id:
+        raise HTTPException(status_code=400, detail="Invalid session_id format")
+
+    # Limit length to prevent abuse
+    if len(session_id) > 100:
+        raise HTTPException(status_code=400, detail="session_id too long")
+
+    return session_id.strip()
+
+def get_session_id(x_session_id: str = Header(..., description="Session ID for user isolation")) -> str:
+    """Extract and validate session_id from HTTP header"""
+    return validate_session_id(x_session_id)
+
+def get_document_from_session(document_id: str, session_id: str) -> Document:
+    """Get document and verify session ownership"""
+    if session_id not in uploaded_documents:
+        raise HTTPException(status_code=404, detail="No documents found for this session")
+
+    if document_id not in uploaded_documents[session_id]:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    return uploaded_documents[session_id][document_id]
 
 
 @app.get("/")
@@ -103,8 +132,12 @@ def get_available_languages():
     return {"languages": get_all_languages()}
 
 @app.post("/api/documents/upload", response_model=DocumentUploadResponse)
-async def upload_document(file: UploadFile = File(...), language: str = "en"):
-    """Upload image or PDF file for processing"""
+async def upload_document(
+    file: UploadFile = File(...),
+    language: str = Form("en"),
+    session_id: str = Depends(get_session_id)
+):
+    """Upload image or PDF file for processing and add to session collection"""
     try:
         suffix = Path(file.filename).suffix
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp_file:
@@ -114,11 +147,15 @@ async def upload_document(file: UploadFile = File(...), language: str = "en"):
         document = load_file(tmp_path)
 
         if not is_valid_language_code(language):
-            # Use default document language if passed is wrong
-            language = get_default_language_code(language)            
+            language = get_default_language_code(language)
         document.language = language
 
-        uploaded_documents[document.id] = document
+        if session_id not in uploaded_documents:
+            uploaded_documents[session_id] = {}
+
+        uploaded_documents[session_id][document.id] = document
+
+        db_manager.add_documents([document], session_id)
 
         os.unlink(tmp_path)
         return DocumentUploadResponse(
@@ -133,11 +170,13 @@ async def upload_document(file: UploadFile = File(...), language: str = "en"):
 
 
 @app.get("/api/documents/{document_id}")
-def get_document_info(document_id: str):
+def get_document_info(
+    document_id: str,
+    session_id: str = Depends(get_session_id)
+):
     """Get info about uploaded content"""
-    if document_id not in uploaded_documents:
-        raise HTTPException(status_code=404, detail="Document not found")
-    doc = uploaded_documents[document_id]
+    doc = get_document_from_session(document_id, session_id)
+
     return {
         "document_id": doc.id,
         "file_path": doc.file_path,
@@ -157,8 +196,10 @@ def get_document_info(document_id: str):
 
 
 @app.get("/api/documents")
-def list_documents():
-    """List all uploaded documents"""
+def list_documents(session_id: str = Depends(get_session_id)):
+    """List documents for a specific session"""
+    session_docs = uploaded_documents.get(session_id, {})
+
     return {
         "documents": [
             {
@@ -169,16 +210,18 @@ def list_documents():
                 "ocr_read": doc.ocr_language_used is None,
                 "ocr_language_used": doc.ocr_language_used,
             }
-            for doc in uploaded_documents.values()
+            for doc in session_docs.values()
         ]
     }
 
 @app.get("/api/documents/{document_id}/text")
-def get_document_text(document_id: str, page_idx: Optional[int] = None):
+def get_document_text(
+    document_id: str,
+    session_id: str = Depends(get_session_id),
+    page_idx: Optional[int] = None
+):
     """Get text from a document"""
-    if document_id not in uploaded_documents:
-        raise HTTPException(status_code=404, detail="Document not found")
-    document = uploaded_documents[document_id]
+    document = get_document_from_session(document_id, session_id)
 
     if page_idx is not None:
         if page_idx >= len(document.pages):
@@ -191,7 +234,7 @@ def get_document_text(document_id: str, page_idx: Optional[int] = None):
     )
 
     return {
-        "document_id": document_id,
+        "document_id": document.id,
         "text": full_text,
         "pages": [
             {"page_idx": page.page_idx, "text": page.text}
@@ -199,54 +242,71 @@ def get_document_text(document_id: str, page_idx: Optional[int] = None):
         ]
     }
 
-@app.put("/api/documents/{document_id}/page/{page_idx}/text")
-def update_page_text(document_id: str, page_idx: int, request: UpdatePageTextRequest):
-    """Update text for a specific page"""
-    if document_id not in uploaded_documents:
-        raise HTTPException(status_code=404, detail="Document not found")
-
-    document = uploaded_documents[document_id]
+@app.post("/api/documents/{document_id}/page/{page_idx}/text")
+def update_page_text(
+    document_id: str,
+    page_idx: int,
+    request: UpdatePageTextRequest,
+    session_id: str = Depends(get_session_id)
+):
+    """Update text for a specific page and sync to session collection"""
+    document = get_document_from_session(document_id, session_id)
 
     if page_idx >= len(document.pages) or page_idx < 0:
         raise HTTPException(status_code=404, detail="Page not found")
 
-    document.pages[page_idx].text = request.text
+    page = document.pages[page_idx]
+    page.text = request.text
+
+    try:
+        db_manager.update_page(
+            document_id=document.id,
+            page=page,
+            collection_id=session_id
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to update page: {str(e)}")
 
     return {
-        "document_id": document_id,
+        "document_id": document.id,
         "page_idx": page_idx,
         "status": "updated"
     }
 
-@app.put("/api/documents/{document_id}/language/{language_code}")
-def set_document_language(document_id: str, language_code: str):
+@app.post("/api/documents/{document_id}/language/{language_code}")
+def set_document_language(
+    document_id: str,
+    language_code: str,
+    session_id: str = Depends(get_session_id)
+):
     """Set documents language"""
-    if document_id not in uploaded_documents:
-        raise HTTPException(status_code=404, detail="Document not found")
-    
+    document = get_document_from_session(document_id, session_id)
+
     if not is_valid_language_code(language_code):
         raise HTTPException(status_code=400, detail=f"Invalid language code. Available codes: {", ".join(get_available_language_codes())}")
-    
-    document = uploaded_documents[document_id]
+
     document.language = language_code
 
     return {
-        "document_id": document_id,
+        "document_id": document.id,
         "status": "updated"
     }
 
 
-# OCR Endpoints
-
-@app.post("/api/ocr/process", response_model=OCRResponse)
-def process_ocr(request: OCRRequest):
-    """Run OCR on an uploaded document"""
-    if request.document_id not in uploaded_documents:
-        raise HTTPException(status_code=404, detail="Document not found")
-
+@app.post("/api/documents/{document_id}/ocr", response_model=OCRResponse)
+def process_ocr(
+    document_id: str,
+    session_id: str = Depends(get_session_id)
+):
+    """Run OCR on document"""
     try:
-        document = uploaded_documents[request.document_id]
-        run_ocr(document)
+        document = get_document_from_session(document_id, session_id)
+        processed_document = run_ocr(document)
+
+        db_manager.update_document(
+            document=processed_document,
+            collection_id=session_id
+        )
 
         return OCRResponse(
             document_id=document.id,
@@ -255,7 +315,7 @@ def process_ocr(request: OCRRequest):
             status="completed"
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"OCR processing failed:: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"OCR processing failed: {str(e)}")
 
 # search endpoints
 
@@ -324,66 +384,25 @@ def create_collection(collection_id: str = Form(...)):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to create collection: {str(e)}")
 
-@app.post("/api/rag/collections/add-documents")
-def add_documents_to_collection(request: AddToCollectionRequest):
-    """Add documents to a RAG collection."""
-    try:
-        documents = [
-            uploaded_documents[doc_id]
-            for doc_id in request.document_ids
-            if doc_id in uploaded_documents
-        ]
 
-        if not documents:
-            raise HTTPException(status_code=404, detail="No valid documents found")
-
-        chunks_added = db_manager.add_documents(documents, request.collection_id)
-
-        return {
-            "collection_id": request.collection_id,
-            "documents_added": len(documents),
-            "chunks_added": chunks_added,
-            "status": "success"
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to add documents: {str(e)}")
-
-@app.get("/api/rag/collections")
-def list_collections():
-    """List all RAG collections."""
-    try:
-        collections = db_manager.list_collections()
-        return {
-            "collections": [
-                {
-                    "collection_id": col_id,
-                    **db_manager.get_collection_info(col_id)
-                }
-                for col_id in collections
-            ]
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to list collections: {str(e)}")
-
-@app.delete("/api/rag/collections/{collection_id}")
-def delete_collection(collection_id: str):
-    """Delete a RAG collection."""
-    try:
-        db_manager.delete_collection(collection_id)
-        return {"collection_id": collection_id, "status": "deleted"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to delete collection: {str(e)}")
 
 @app.post("/api/rag/query", response_model=RAGQueryResponse)
-def query_rag(request: RAGQueryRequest):
-    """Query the RAG system with conversation history."""
+def query_rag(request: RAGQueryRequest, session_id: str = Depends(get_session_id)):
+    """Query documents in the session's collection."""
     try:
+        # Check if session collection exists (collection_id = session_id)
+        if not db_manager.collection_exists(session_id):
+            raise HTTPException(
+                status_code=404,
+                detail=f"No documents found for session '{request.session_id}'. Upload documents with session_id parameter first."
+            )
+
         # Get or create conversation manager for this session
         if request.session_id not in conversation_managers:
             conversation_managers[request.session_id] = ConversationManager(rag_agent)
 
         manager = conversation_managers[request.session_id]
-        answer = manager.add_user_message(request.query, request.collection_id)
+        answer = manager.add_user_message(request.query, session_id)
 
         return RAGQueryResponse(
             answer=answer,

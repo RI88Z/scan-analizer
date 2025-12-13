@@ -8,7 +8,7 @@ from sentence_transformers import SentenceTransformer
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from .exceptions import CollectionNotFoundError
-from scan_analyzer.file_loaders import Document, Page
+from ..file_loaders import Document, Page
 
 
 class VectorDBManager:
