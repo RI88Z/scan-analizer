@@ -17,14 +17,12 @@ export default function Home(){
   const [errorMessage, setErrorMessage] = useState(null);
 
   useEffect(() => {
-    // Fetch available languages on component mount
     const fetchLanguages = async () => {
       try {
         const response = await apiClient.getAvailableLanguages();
         setAvailableLanguages(response.languages);
       } catch (error) {
         console.error("Failed to fetch languages:", error);
-        // Set default languages if fetch fails
         setAvailableLanguages([
           { code: "en", name: "English", native_name: "English" },
           { code: "pl", name: "Polish", native_name: "Polski" }
@@ -35,19 +33,35 @@ export default function Home(){
   }, []);
 
   const handleDocumentsReady = (docs) => {
-    // Add default language to each document
+    // ADD new documents to existing ones instead of replacing
     const docsWithLanguage = docs.map(doc => ({
       ...doc,
-      language: "en" // Default language
+      language: "en"
     }));
-    setDocuments(docsWithLanguage);
-    setSelectedDocIndex(0);
+    setDocuments(prev => [...prev, ...docsWithLanguage]);
+    // Select the first newly added document
+    setSelectedDocIndex(prev => documents.length > 0 ? documents.length : 0);
+    setSelectedPageIndex(0);
+  };
+
+  const handleDeleteDocument = (docIdx) => {
+    setDocuments(prev => {
+      const newDocs = prev.filter((_, idx) => idx !== docIdx);
+      return newDocs;
+    });
+
+    // Adjust selected index if needed
+    if (selectedDocIndex >= documents.length - 1) {
+      setSelectedDocIndex(Math.max(0, documents.length - 2));
+    } else if (docIdx < selectedDocIndex) {
+      setSelectedDocIndex(prev => prev - 1);
+    }
     setSelectedPageIndex(0);
   };
 
   const handleSelectDocument = (docIdx) => {
     setSelectedDocIndex(docIdx);
-    setSelectedPageIndex(0); // Reset to first page when changing document
+    setSelectedPageIndex(0);
   };
 
   const handleSelectPage = (pageIdx) => {
@@ -60,10 +74,9 @@ export default function Home(){
       setDocuments(prev => prev.map((doc, idx) =>
         idx === docIdx ? { ...doc, language: languageCode } : doc
       ));
-      setErrorMessage(null); // Clear any previous errors
+      setErrorMessage(null);
     } catch (error) {
       setErrorMessage(`Failed to change language: ${error.message}`);
-      // Auto-hide error after 5 seconds
       setTimeout(() => setErrorMessage(null), 5000);
     }
   };
@@ -71,14 +84,11 @@ export default function Home(){
   const handleUpdateText = (document_id, page_idx, newText) => {
     setDocuments(prev => {
       return prev.map(doc => {
-        // Only update the specific document
         if (doc.document_id !== document_id) return doc;
 
-        // Find the page in this document
         const pageIndex = doc.pages.findIndex(p => p.page_idx === page_idx);
         if (pageIndex === -1) return doc;
 
-        // Update the page text
         const updatedPages = [...doc.pages];
         updatedPages[pageIndex] = { ...updatedPages[pageIndex], text: newText };
 
@@ -88,7 +98,6 @@ export default function Home(){
   };
 
   const handleDownloadText = (page_idx) => {
-    // Find the page across all documents
     for (const doc of documents) {
       const page = doc.pages.find(p => p.page_idx === page_idx);
       if (page) {
@@ -141,6 +150,7 @@ export default function Home(){
               <li>PDF files are displayed as embed (if browser supports).</li>
               <li>After recognition, you can edit the result and download as .txt.</li>
               <li>Select text in the editor to use the translation feature.</li>
+              <li>Click ✕ to remove a document from the session.</li>
             </ul>
           </div>
         </div>
@@ -166,6 +176,7 @@ export default function Home(){
             onSelect={handleSelectDocument}
             availableLanguages={availableLanguages}
             onLanguageChange={handleLanguageChange}
+            onDeleteDocument={handleDeleteDocument}
           />
         </div>
 

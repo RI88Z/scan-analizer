@@ -1,12 +1,37 @@
-import React from "react";
+import React, { useState } from "react";
+import apiClient from "../services/apiClient";
 
-export default function DocumentList({ documents, selectedIndex, onSelect, availableLanguages = [], onLanguageChange }) {
+export default function DocumentList({ documents, selectedIndex, onSelect, availableLanguages = [], onLanguageChange, onDeleteDocument }) {
+  const [deleting, setDeleting] = useState(null);
+
   if (!documents || documents.length === 0) {
     return <div className="card">No documents loaded.</div>;
   }
 
+  const handleDelete = async (e, docIdx) => {
+    e.stopPropagation();
+    const doc = documents[docIdx];
+
+    if (!window.confirm(`Delete "${doc.file_name}"?`)) {
+      return;
+    }
+
+    setDeleting(doc.document_id);
+    try {
+      await apiClient.deleteDocument(doc.document_id);
+      if (onDeleteDocument) {
+        onDeleteDocument(docIdx);
+      }
+    } catch (error) {
+      console.error('Failed to delete document:', error);
+      alert('Failed to delete document: ' + error.message);
+    } finally {
+      setDeleting(null);
+    }
+  };
+
   const handleLanguageSelect = (e, docIdx) => {
-    e.stopPropagation(); // Prevent document selection when changing language
+    e.stopPropagation();
     onLanguageChange(documents[docIdx].document_id, docIdx, e.target.value);
   };
 
@@ -16,7 +41,6 @@ export default function DocumentList({ documents, selectedIndex, onSelect, avail
         <div style={{ marginBottom: 10, color: "var(--text-secondary)" }}>Documents</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {documents.map((doc, i) => {
-            // Get first page for thumbnail
             const firstPage = doc.pages[0];
 
             return (
@@ -58,6 +82,27 @@ export default function DocumentList({ documents, selectedIndex, onSelect, avail
                     </select>
                   </div>
                 </div>
+                <button
+                  onClick={(e) => handleDelete(e, i)}
+                  disabled={deleting === doc.document_id}
+                  style={{
+                    background: deleting === doc.document_id ? "#ccc" : "#ff4444",
+                    color: "white",
+                    border: "none",
+                    borderRadius: "4px",
+                    width: "24px",
+                    height: "24px",
+                    cursor: deleting === doc.document_id ? "not-allowed" : "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: "12px",
+                    marginLeft: "8px"
+                  }}
+                  title="Delete document"
+                >
+                  {deleting === doc.document_id ? '...' : '✕'}
+                </button>
               </div>
             );
           })}
