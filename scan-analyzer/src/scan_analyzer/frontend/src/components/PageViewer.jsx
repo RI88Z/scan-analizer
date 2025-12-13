@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import apiClient from "../services/apiClient";
 
-export default function PageViewer({ document, page, onUpdateText, onDownloadText, onTextSelect, matches = [], onPageChange, totalPages, currentIndex }) {
+export default function PageViewer({ page, onUpdateText, onDownloadText, onTextSelect, matches = [], onPageChange, totalPages, currentIndex }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -17,10 +17,10 @@ export default function PageViewer({ document, page, onUpdateText, onDownloadTex
     setError(null);
 
     try {
-      console.log("Starting OCR for document_id:", page.document_id, "with language:", document.language);
+      console.log("Starting OCR for document_id:", page.document_id);
 
-      // Run OCR on the backend
-      const ocrResponse = await apiClient.processOCR(page.document_id, document.language);
+      // Run OCR on the backend (uses document's configured language)
+      const ocrResponse = await apiClient.processOCR(page.document_id);
       console.log("OCR response:", ocrResponse);
 
       // Fetch the recognized text for all pages

@@ -406,6 +406,239 @@ class TestVectorDBManager(unittest.TestCase):
         # Should only add chunks from the first page
         self.assertGreater(chunks_added, 0)
 
+    def test_remove_document(self):
+        """Test removing a document from a collection"""
+        # Add a document
+        page = Page(page_idx=0, img=self.dummy_image, text=self.test_text_short)
+        document = Document(id="doc_to_remove", file_path="test.pdf", page_num=1, pages=[page])
+
+        self.db_manager.add_documents([document], self.collection_id)
+        collection = self.db_manager.client.get_collection(self.collection_id)
+        initial_count = collection.count()
+        self.assertGreater(initial_count, 0)
+
+        # Remove the document
+        self.db_manager.remove_document("doc_to_remove", self.collection_id)
+
+        # Verify document was removed
+        final_count = collection.count()
+        self.assertEqual(final_count, 0)
+
+    def test_remove_document_nonexistent_collection(self):
+        """Test removing document from non-existent collection raises error"""
+        with self.assertRaises(CollectionNotFoundError):
+            self.db_manager.remove_document("doc123", "nonexistent_collection")
+
+    def test_remove_document_nonexistent_document(self):
+        """Test removing non-existent document doesn't raise error"""
+        page = Page(page_idx=0, img=self.dummy_image, text=self.test_text_short)
+        document = Document(file_path="test.pdf", page_num=1, pages=[page])
+
+        self.db_manager.add_documents([document], self.collection_id)
+
+        # Try to remove non-existent document (should not raise error)
+        try:
+            self.db_manager.remove_document("nonexistent_doc", self.collection_id)
+            success = True
+        except Exception:
+            success = False
+
+        self.assertTrue(success)
+
+    def test_update_document(self):
+        """Test updating a document in a collection"""
+        # Add initial document
+        page1 = Page(page_idx=0, img=self.dummy_image, text="Original content for testing.")
+        document = Document(id="doc_to_update", file_path="test.pdf", page_num=1, pages=[page1])
+
+        initial_chunks = self.db_manager.add_documents([document], self.collection_id)
+        self.assertGreater(initial_chunks, 0)
+
+        # Update document with new content
+        page2 = Page(page_idx=0, img=self.dummy_image, text="Updated content that is completely different.")
+        document.pages = [page2]
+
+        updated_chunks = self.db_manager.update_document(document, self.collection_id)
+        self.assertGreater(updated_chunks, 0)
+
+        # Verify collection still exists and has content
+        collection = self.db_manager.client.get_collection(self.collection_id)
+        self.assertGreater(collection.count(), 0)
+
+        # Verify we can search for the new content
+        results = self.db_manager.search("Updated content", self.collection_id, top_k=1)
+        self.assertTrue(len(results) > 0)
+        self.assertIn("Updated", results[0])
+
+    def test_update_document_multiple_pages(self):
+        """Test updating a document with multiple pages"""
+        # Add document with one page
+        page1 = Page(page_idx=0, img=self.dummy_image, text="First page content.")
+        document = Document(id="multi_page_doc", file_path="test.pdf", page_num=1, pages=[page1])
+
+        self.db_manager.add_documents([document], self.collection_id)
+
+        # Update with multiple pages
+        page2 = Page(page_idx=0, img=self.dummy_image, text="New first page.")
+        page3 = Page(page_idx=1, img=self.dummy_image, text="New second page.")
+        page4 = Page(page_idx=2, img=self.dummy_image, text="New third page.")
+        document.pages = [page2, page3, page4]
+        document.page_num = 3
+
+        updated_chunks = self.db_manager.update_document(document, self.collection_id)
+        self.assertGreater(updated_chunks, 0)
+
+        # Verify all new pages are searchable
+        results = self.db_manager.search("New third page", self.collection_id, top_k=1)
+        self.assertTrue(len(results) > 0)
+
+    def test_update_document_nonexistent_collection(self):
+        """Test updating document in non-existent collection raises error"""
+        page = Page(page_idx=0, img=self.dummy_image, text=self.test_text_short)
+        document = Document(file_path="test.pdf", page_num=1, pages=[page])
+
+        with self.assertRaises(CollectionNotFoundError):
+            self.db_manager.update_document(document, "nonexistent_collection")
+
+    def test_update_document_returns_chunk_count(self):
+        """Test that update_document returns the number of chunks added"""
+        page = Page(page_idx=1, img=self.dummy_image, text=self.test_text_long)
+        document = Document(id="chunk_count_doc", file_path="test.pdf", page_num=1, pages=[page])
+
+        # Add initially
+        self.db_manager.add_documents([document], self.collection_id)
+
+        # Update with new long text
+        new_page = Page(page_idx=1, img=self.dummy_image, text=self.test_text_long * 2)
+        document.pages = [new_page]
+
+        chunks_added = self.db_manager.update_document(document, self.collection_id)
+
+        self.assertIsInstance(chunks_added, int)
+        self.assertGreater(chunks_added, 0)
+
+    def test_add_page(self):
+        """Test adding a single page to a collection"""
+        page = Page(page_idx=1, img=self.dummy_image, text="Test page content for adding.")
+        document_id = "test_doc_123"
+
+        chunks_added = self.db_manager.add_page(
+            document_id=document_id,
+            page=page,
+            collection_id=self.collection_id
+        )
+
+        self.assertGreater(chunks_added, 0)
+
+        # Verify page was added by searching
+        collection = self.db_manager.client.get_collection(self.collection_id)
+        self.assertGreater(collection.count(), 0)
+
+    def test_add_page_empty_text(self):
+        """Test adding a page with empty text returns 0"""
+        page = Page(page_idx=1, img=self.dummy_image, text="")
+        document_id = "test_doc_456"
+
+        chunks_added = self.db_manager.add_page(
+            document_id=document_id,
+            page=page,
+            collection_id=self.collection_id
+        )
+
+        self.assertEqual(chunks_added, 0)
+
+    def test_add_page_whitespace_only(self):
+        """Test adding a page with whitespace only returns 0"""
+        page = Page(page_idx=1, img=self.dummy_image, text="   \n\n\t   ")
+        document_id = "test_doc_789"
+
+        chunks_added = self.db_manager.add_page(
+            document_id=document_id,
+            page=page,
+            collection_id=self.collection_id
+        )
+
+        self.assertEqual(chunks_added, 0)
+
+    def test_remove_page(self):
+        """Test removing a specific page from a collection"""
+        # Add document with multiple pages
+        page1 = Page(page_idx=1, img=self.dummy_image, text="First page content.")
+        page2 = Page(page_idx=2, img=self.dummy_image, text="Second page content.")
+        document = Document(id="multi_page_doc", file_path="test.pdf", page_num=2, pages=[page1, page2])
+
+        self.db_manager.add_documents([document], self.collection_id)
+        collection = self.db_manager.client.get_collection(self.collection_id)
+        initial_count = collection.count()
+        self.assertGreater(initial_count, 0)
+
+        # Remove only the first page
+        self.db_manager.remove_page("multi_page_doc", 1, self.collection_id)
+
+        # Verify some chunks remain (from page 2)
+        final_count = collection.count()
+        self.assertLess(final_count, initial_count)
+        self.assertGreater(final_count, 0)
+
+        # Verify page 2 content is still searchable
+        results = self.db_manager.search("Second page", self.collection_id, top_k=1)
+        self.assertTrue(len(results) > 0)
+
+    def test_remove_page_nonexistent_collection(self):
+        """Test removing page from non-existent collection raises error"""
+        with self.assertRaises(CollectionNotFoundError):
+            self.db_manager.remove_page("doc123", 1, "nonexistent_collection")
+
+    def test_update_page(self):
+        """Test updating a specific page in a collection"""
+        # Add document with multiple pages
+        page1 = Page(page_idx=1, img=self.dummy_image, text="Original page 1 content.")
+        page2 = Page(page_idx=2, img=self.dummy_image, text="Original page 2 content.")
+        document = Document(id="update_page_doc", file_path="test.pdf", page_num=2, pages=[page1, page2])
+
+        self.db_manager.add_documents([document], self.collection_id)
+
+        # Update only page 1
+        updated_page1 = Page(page_idx=1, img=self.dummy_image, text="Updated page 1 content.")
+        chunks_added = self.db_manager.update_page("update_page_doc", updated_page1, self.collection_id)
+
+        self.assertGreater(chunks_added, 0)
+
+        # Verify updated content is searchable
+        results = self.db_manager.search("Updated page 1", self.collection_id, top_k=1)
+        self.assertTrue(len(results) > 0)
+        self.assertIn("Updated", results[0])
+
+        # Verify page 2 is still there
+        results = self.db_manager.search("Original page 2", self.collection_id, top_k=1)
+        self.assertTrue(len(results) > 0)
+
+    def test_update_page_nonexistent_collection(self):
+        """Test updating page in non-existent collection raises error"""
+        page = Page(page_idx=1, img=self.dummy_image, text="Test content")
+
+        with self.assertRaises(CollectionNotFoundError):
+            self.db_manager.update_page("doc123", page, "nonexistent_collection")
+
+    def test_page_indexing_from_one(self):
+        """Test that pages are correctly indexed starting from 1"""
+        page1 = Page(page_idx=1, img=self.dummy_image, text="Page one content.")
+        page2 = Page(page_idx=2, img=self.dummy_image, text="Page two content.")
+        page3 = Page(page_idx=3, img=self.dummy_image, text="Page three content.")
+        document = Document(id="indexed_doc", file_path="test.pdf", page_num=3, pages=[page1, page2, page3])
+
+        self.db_manager.add_documents([document], self.collection_id)
+
+        # Verify metadata contains correct page indices
+        collection = self.db_manager.client.get_collection(self.collection_id)
+        all_data = collection.get()
+
+        page_indices = set(meta["page"] for meta in all_data["metadatas"])
+        self.assertIn(1, page_indices)
+        self.assertIn(2, page_indices)
+        self.assertIn(3, page_indices)
+        self.assertNotIn(0, page_indices)  # Should not contain 0
+
 
 class TestRAGAgent(unittest.TestCase):
     def setUp(self):

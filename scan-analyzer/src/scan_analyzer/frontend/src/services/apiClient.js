@@ -1,7 +1,39 @@
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 const defaultLanguage = navigator.languages[0].split('-')[0];
 
+// Session management
+const SESSION_KEY = 'scan_analyzer_session_id';
+
+function getOrCreateSessionId() {
+  let sessionId = sessionStorage.getItem(SESSION_KEY);
+  if (!sessionId) {
+    // Generate a longer session ID with more entropy
+    const timestamp = Date.now();
+    const random1 = Math.random().toString(36).substring(2, 15);
+    const random2 = Math.random().toString(36).substring(2, 15);
+    sessionId = `session_${timestamp}_${random1}${random2}`;
+    sessionStorage.setItem(SESSION_KEY, sessionId);
+  }
+  return sessionId;
+}
+
+function getSessionHeaders() {
+  return {
+    'x-session-id': getOrCreateSessionId()
+  };
+}
+
 class ScanAnalyzerAPI {
+  // ============= SESSION MANAGEMENT =============
+
+  getSessionId() {
+    return getOrCreateSessionId();
+  }
+
+  clearSession() {
+    sessionStorage.removeItem(SESSION_KEY);
+  }
+
   // ============= DOCUMENT ENDPOINTS =============
 
   async uploadDocument(file) {
@@ -11,6 +43,7 @@ class ScanAnalyzerAPI {
 
     const response = await fetch(`${API_BASE_URL}/api/documents/upload`, {
       method: 'POST',
+      headers: getSessionHeaders(),
       body: formData,
     });
 
@@ -22,7 +55,9 @@ class ScanAnalyzerAPI {
   }
 
   async getDocumentInfo(documentId) {
-    const response = await fetch(`${API_BASE_URL}/api/documents/${documentId}`);
+    const response = await fetch(`${API_BASE_URL}/api/documents/${documentId}`, {
+      headers: getSessionHeaders()
+    });
 
     if (!response.ok) {
       const error = await response.json();
@@ -32,7 +67,9 @@ class ScanAnalyzerAPI {
   }
 
   async listDocuments() {
-    const response = await fetch(`${API_BASE_URL}/api/documents`);
+    const response = await fetch(`${API_BASE_URL}/api/documents`, {
+      headers: getSessionHeaders()
+    });
 
     if (!response.ok) {
       const error = await response.json();
@@ -43,14 +80,15 @@ class ScanAnalyzerAPI {
 
   async changeDocumentLanguage(documentId, languageCode) {
     const response = await fetch(`${API_BASE_URL}/api/documents/${documentId}/language/${languageCode}`, {
-      method: 'PUT'
+      method: 'POST',
+      headers: getSessionHeaders()
     });
 
     if (!response.ok) {
       const error = await response.json();
       throw new Error(error.detail || `Failed to change language for ${languageCode} for document with id ${documentId}`);
     }
-    return response.json()
+    return response.json();
   }
 
   // ============= OCR ENDPOINTS =============
@@ -65,14 +103,10 @@ class ScanAnalyzerAPI {
     return response.json();
   }
 
-  async processOCR(documentId, language = 'eng') {
-    const response = await fetch(`${API_BASE_URL}/api/ocr/process`, {
+  async processOCR(documentId) {
+    const response = await fetch(`${API_BASE_URL}/api/documents/${documentId}/ocr`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        document_id: documentId,
-        language
-      }),
+      headers: getSessionHeaders()
     });
 
     if (!response.ok) {
@@ -87,7 +121,9 @@ class ScanAnalyzerAPI {
       ? `${API_BASE_URL}/api/documents/${documentId}/text?page_idx=${pageIdx}`
       : `${API_BASE_URL}/api/documents/${documentId}/text`;
 
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      headers: getSessionHeaders()
+    });
 
     if (!response.ok) {
       const error = await response.json();
@@ -98,8 +134,11 @@ class ScanAnalyzerAPI {
 
   async updatePageText(documentId, pageIdx, text) {
     const response = await fetch(`${API_BASE_URL}/api/documents/${documentId}/page/${pageIdx}/text`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getSessionHeaders()
+      },
       body: JSON.stringify({ text }),
     });
 
@@ -151,69 +190,18 @@ class ScanAnalyzerAPI {
   }
 
   // ============= RAG ENDPOINTS =============
+  // Note: Collections are auto-created and documents auto-added on upload
+  // Manual collection management endpoints removed from frontend
 
-  async createCollection(collectionId) {
-    const formData = new FormData();
-    formData.append('collection_id', collectionId);
-
-    const response = await fetch(`${API_BASE_URL}/api/rag/collections/create`, {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.detail || 'Failed to create collection');
-    }
-    return response.json();
-  }
-
-  async addDocumentsToCollection(documentIds, collectionId) {
-    const response = await fetch(`${API_BASE_URL}/api/rag/collections/add-documents`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        document_ids: documentIds,
-        collection_id: collectionId
-      }),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.detail || 'Failed to add documents');
-    }
-    return response.json();
-  }
-
-  async listCollections() {
-    const response = await fetch(`${API_BASE_URL}/api/rag/collections`);
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.detail || 'Failed to list collections');
-    }
-    return response.json();
-  }
-
-  async deleteCollection(collectionId) {
-    const response = await fetch(`${API_BASE_URL}/api/rag/collections/${collectionId}`, {
-      method: 'DELETE',
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.detail || 'Failed to delete collection');
-    }
-    return response.json();
-  }
-
-  async queryRAG(query, collectionId, sessionId = 'default') {
+  async queryRAG(query, sessionId = 'default') {
     const response = await fetch(`${API_BASE_URL}/api/rag/query`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getSessionHeaders()
+      },
       body: JSON.stringify({
         query,
-        collection_id: collectionId,
         session_id: sessionId
       }),
     });
