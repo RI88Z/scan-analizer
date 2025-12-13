@@ -7,12 +7,22 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [hasSearched, setHasSearched] = useState(false);
+
+  // Check if any documents have recognized text
+  const hasAnyRecognizedText = documents?.some(doc =>
+    doc.pages?.some(page => page.text && page.text.trim().length > 0)
+  );
+
+  const hasDocuments = documents && documents.length > 0;
+  const isDisabled = !hasDocuments || !hasAnyRecognizedText;
 
   const handleSearch = async () => {
-    if (!searchQuery.trim() || !documents || documents.length === 0) return;
+    if (!searchQuery.trim() || isDisabled) return;
 
     setLoading(true);
     setError(null);
+    setHasSearched(true);
 
     try {
       const documentResults = [];
@@ -84,16 +94,35 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
           🔍 Search Text
         </div>
 
+        {/* Disabled message */}
+        {isDisabled && (
+          <div style={{
+            marginBottom: '1rem',
+            padding: '0.75rem',
+            backgroundColor: 'rgba(255, 193, 7, 0.1)',
+            border: '1px solid rgba(255, 193, 7, 0.3)',
+            borderRadius: '6px'
+          }}>
+            <div style={{ fontSize: '0.85rem', color: '#ffc107' }}>
+              {!hasDocuments
+                ? "📄 Upload a document first to enable search."
+                : "⚠️ No recognized text available. Please run OCR on your documents first."}
+            </div>
+          </div>
+        )}
+
         <div className="search-options">
           <button
             className={`option-btn ${searchType === "exact" ? "active" : ""}`}
             onClick={() => setSearchType("exact")}
+            disabled={isDisabled}
           >
             Exact
           </button>
           <button
             className={`option-btn ${searchType === "semantic" ? "active" : ""}`}
             onClick={() => setSearchType("semantic")}
+            disabled={isDisabled}
           >
             Semantic
           </button>
@@ -102,20 +131,49 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
         <input
           type="text"
           className="search-input"
-          placeholder={searchType === "exact" ? "Enter exact phrase..." : "Enter meaning or concept..."}
+          placeholder={isDisabled
+            ? "Run OCR recognition first..."
+            : (searchType === "exact" ? "Enter exact phrase..." : "Enter meaning or concept...")}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
-          disabled={loading}
+          disabled={loading || isDisabled}
+          style={isDisabled ? { opacity: 0.5, cursor: 'not-allowed' } : {}}
         />
 
-        <button onClick={handleSearch} style={{ width: '100%' }} disabled={loading}>
+        <button
+          onClick={handleSearch}
+          style={{
+            width: '100%',
+            opacity: isDisabled ? 0.5 : 1,
+            cursor: isDisabled ? 'not-allowed' : 'pointer'
+          }}
+          disabled={loading || isDisabled}
+        >
           {loading ? "Searching..." : "Search"}
         </button>
 
         {error && (
           <div style={{ marginTop: 10, color: "red", fontSize: 13 }}>
             Error: {error}
+          </div>
+        )}
+
+        {/* No matches found message */}
+        {hasSearched && !loading && searchResults.length === 0 && !error && !isDisabled && (
+          <div style={{
+            marginTop: '1rem',
+            padding: '1rem',
+            backgroundColor: 'rgba(255, 193, 7, 0.1)',
+            border: '1px solid rgba(255, 193, 7, 0.3)',
+            borderRadius: '6px'
+          }}>
+            <div style={{ fontSize: '0.9rem', color: '#ffc107', marginBottom: '0.5rem' }}>
+              ⚠️ No matches found for "{searchQuery}"
+            </div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              💡 Tip: Try different keywords or use semantic search for broader results.
+            </div>
           </div>
         )}
 
