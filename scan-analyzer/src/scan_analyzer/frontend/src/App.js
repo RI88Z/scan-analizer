@@ -32,6 +32,9 @@ function App() {
   // Get matches for current page
   const currentMatches = searchMatches[`${selectedDocIndex}-${selectedPageIndex}`] || [];
 
+  // Check if there are any documents
+  const hasDocuments = documents.length > 0;
+
   // Handle new documents from FileUpload
   const handleDocumentReady = useCallback((newDocuments) => {
     setDocuments(prev => [...prev, ...newDocuments]);
@@ -132,17 +135,31 @@ function App() {
     setSearchMatches(matches);
   }, []);
 
+  // Show large centered upload area if no documents
+  if (!hasDocuments) {
+    return (
+      <div className="app-shell">
+        <NavBar />
+        <div className="upload-container">
+          <div className="upload-wrapper">
+            <h1 className="upload-title">Scan Analyzer</h1>
+            <p className="upload-subtitle">Upload your documents to get started with OCR and text analysis</p>
+            <FileUpload onDocumentReady={handleDocumentReady} isCompact={false} />
+          </div>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
 
-
+  // Show normal layout with sidebars after documents are uploaded
   return (
     <div className="app-shell">
       <NavBar />
       <div className="main-container">
         {/* Left Sidebar - File Upload & Documents */}
         <aside className="sidebar sidebar-left">
-          <div className="card">
-            <FileUpload onDocumentReady={handleDocumentReady} />
-          </div>
+          <FileUpload onDocumentReady={handleDocumentReady} isCompact={true} />
           <DocumentList
             documents={documents}
             selectedIndex={selectedDocIndex}
@@ -171,6 +188,7 @@ function App() {
         <aside className="sidebar sidebar-right">
           <AIAssistantSection documents={documents} />
           <SearchSection
+            key={documents.length}
             documents={documents}
             selectedDocIndex={selectedDocIndex}
             selectedPageIndex={selectedPageIndex}
