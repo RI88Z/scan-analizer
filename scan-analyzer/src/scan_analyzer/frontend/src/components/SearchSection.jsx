@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import apiClient from "../services/apiClient";
 
 export default function SearchSection({ documents, selectedDocIndex, selectedPageIndex, onSelectDocument, onSelectPage, onSearchResults }) {
@@ -8,6 +8,25 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [hasSearched, setHasSearched] = useState(false);
+
+  const prevDocCountRef = useRef(documents?.length || 0);
+
+  // Clear search results when a document is deleted
+  useEffect(() => {
+    const currentCount = documents?.length || 0;
+    const prevCount = prevDocCountRef.current;
+
+    // If document count decreased (document deleted), clear everything
+    if (currentCount < prevCount) {
+      setSearchResults([]);
+      setHasSearched(false);
+      setError(null);
+      setSearchQuery("");
+      onSearchResults({});
+    }
+
+    prevDocCountRef.current = currentCount;
+  }, [documents?.length, onSearchResults]);
 
   // Check if any documents have recognized text
   const hasAnyRecognizedText = documents?.some(doc =>
