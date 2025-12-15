@@ -8,6 +8,7 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [hasSearched, setHasSearched] = useState(false);
+  const [similarityThreshold, setSimilarityThreshold] = useState(0.7);
 
   const prevDocCountRef = useRef(documents?.length || 0);
 
@@ -61,7 +62,7 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
           // Use exact or semantic search based on type
           const matches = searchType === "exact"
             ? await apiClient.exactSearch(searchQuery, page.text, true)
-            : await apiClient.semanticSearch(searchQuery, page.text, 'pol', 0, 0.7);
+            : await apiClient.semanticSearch(searchQuery, page.text, 'pol', 0, similarityThreshold);
 
           if (matches.length > 0) {
             // Store matches for highlighting
@@ -106,6 +107,14 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
     onSelectPage(pageIndex);
   };
 
+  const getThresholdLabel = (value) => {
+    if (value >= 0.9) return "Very Strict";
+    if (value >= 0.8) return "Strict";
+    if (value >= 0.7) return "Balanced";
+    if (value >= 0.6) return "Loose";
+    return "Very Loose";
+  };
+
   return (
     <div className="search-section">
       <div className="card">
@@ -147,6 +156,63 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
           </button>
         </div>
 
+        {/* Similarity threshold slider - only shown for semantic search */}
+        {searchType === "semantic" && (
+          <div style={{
+            marginTop: '0.75rem',
+            padding: '0.75rem',
+            backgroundColor: 'rgba(0, 243, 255, 0.05)',
+            border: '1px solid rgba(0, 243, 255, 0.2)',
+            borderRadius: '6px'
+          }}>
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '0.5rem'
+            }}>
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                Similarity Threshold
+              </span>
+              <span style={{
+                fontSize: '0.75rem',
+                color: 'var(--neon-blue)',
+                backgroundColor: 'rgba(0, 243, 255, 0.1)',
+                padding: '2px 8px',
+                borderRadius: '4px'
+              }}>
+                {(similarityThreshold * 100).toFixed(0)}% - {getThresholdLabel(similarityThreshold)}
+              </span>
+            </div>
+            <input
+              type="range"
+              min="0.5"
+              max="0.95"
+              step="0.05"
+              value={similarityThreshold}
+              onChange={(e) => setSimilarityThreshold(parseFloat(e.target.value))}
+              disabled={isDisabled}
+              style={{
+                width: '100%',
+                height: '6px',
+                borderRadius: '3px',
+                cursor: isDisabled ? 'not-allowed' : 'pointer',
+                accentColor: 'var(--neon-blue)'
+              }}
+            />
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: '0.7rem',
+              color: 'var(--text-secondary)',
+              marginTop: '4px'
+            }}>
+              <span>More results</span>
+              <span>More precise</span>
+            </div>
+          </div>
+        )}
+
         <input
           type="text"
           className="search-input"
@@ -157,13 +223,17 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
           onChange={(e) => setSearchQuery(e.target.value)}
           onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
           disabled={loading || isDisabled}
-          style={isDisabled ? { opacity: 0.5, cursor: 'not-allowed' } : {}}
+          style={{
+            marginTop: '0.75rem',
+            ...(isDisabled ? { opacity: 0.5, cursor: 'not-allowed' } : {})
+          }}
         />
 
         <button
           onClick={handleSearch}
           style={{
             width: '100%',
+            marginTop: '0.5rem',
             opacity: isDisabled ? 0.5 : 1,
             cursor: isDisabled ? 'not-allowed' : 'pointer'
           }}
@@ -191,7 +261,9 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
               ⚠️ No matches found for "{searchQuery}"
             </div>
             <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-              💡 Tip: Try different keywords or use semantic search for broader results.
+              {searchType === "semantic"
+                ? "💡 Tip: Try lowering the similarity threshold or use different keywords."
+                : "💡 Tip: Try different keywords or use semantic search for broader results."}
             </div>
           </div>
         )}
