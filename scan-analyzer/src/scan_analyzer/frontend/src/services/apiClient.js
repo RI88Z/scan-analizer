@@ -12,9 +12,13 @@ function getOrCreateSessionId() {
     const random1 = Math.random().toString(36).substring(2, 15);
     const random2 = Math.random().toString(36).substring(2, 15);
     sessionId = `session_${timestamp}_${random1}${random2}`;
-    sessionStorage.setItem(SESSION_KEY, sessionId);
+    localStorage.setItem(SESSION_KEY, sessionId);
   }
   return sessionId;
+}
+
+function setSessionId(sessionId) {
+  localStorage.setItem(SESSION_KEY, sessionId);
 }
 
 function getSessionHeaders() {
@@ -30,8 +34,87 @@ class ScanAnalyzerAPI {
     return getOrCreateSessionId();
   }
 
+  setCurrentSession(sessionId) {
+    setSessionId(sessionId);
+  }
+
   clearSession() {
-    sessionStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(SESSION_KEY);
+  }
+
+async getAllSessions() {
+    const response = await fetch(`${API_BASE_URL}/api/sessions`, {
+      headers: getSessionHeaders()
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Failed to fetch sessions');
+    }
+    return response.json();
+  }
+
+  // Create a new session
+  async createSession(name = null) {
+    const response = await fetch(`${API_BASE_URL}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getSessionHeaders()
+      },
+      body: JSON.stringify({ name })
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Failed to create session');
+    }
+    return response.json();
+  }
+
+  // Get session details with documents
+  async getSession(sessionId) {
+    const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}`, {
+      headers: getSessionHeaders()
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Failed to fetch session');
+    }
+    return response.json();
+  }
+
+  // Rename a session
+  async renameSession(sessionId, newName) {
+    const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/rename`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getSessionHeaders()
+      },
+      body: JSON.stringify({ name: newName })
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Failed to rename session');
+    }
+    return response.json();
+  }
+
+  // Delete a session
+  async deleteSession(sessionId) {
+    const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}`, {
+      method: 'DELETE',
+      headers: getSessionHeaders()
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Failed to delete session');
+    }
+    return response.json();
   }
 
   // ============= DOCUMENT ENDPOINTS =============

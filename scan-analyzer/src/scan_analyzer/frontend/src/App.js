@@ -9,6 +9,7 @@ import SearchSection from './components/SearchSection';
 import TranslateSection from './components/TranslateSection';
 import AIAssistantSection from './components/AIAssistantSection';
 
+
 const AVAILABLE_LANGUAGES = [
   { code: "en", name: "English" },
   { code: "pl", name: "Polish" },
