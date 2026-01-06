@@ -1,6 +1,23 @@
-version: '3.8'
-
 services:
+  postgres:
+    image: postgres:15
+    container_name: scan-analyzer-db
+    environment:
+      POSTGRES_USER: scanuser
+      POSTGRES_PASSWORD: scanpass
+      POSTGRES_DB: scananalyzer
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scanuser -d scananalyzer"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - scan-analyzer-network
+
   backend:
     build:
       context: .
@@ -17,6 +34,10 @@ services:
       - ENVIRONMENT=development
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
       - DEEPL_API_KEY=${DEEPL_API_KEY}
+      - DATABASE_URL=postgresql://scanuser:scanpass@postgres:5432/scananalyzer
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - scan-analyzer-network
@@ -28,8 +49,6 @@ services:
     volumes:
       - ./src/scan_analyzer/frontend/src:/app/src
       - ./src/scan_analyzer/frontend/public:/app/public
-      # Rozwiązanie problemu "node_modules" wewnątrz kontenera:
-      # - /app/node_modules
     container_name: scan-analyzer-frontend
     ports:
       - "3000:3000"
@@ -40,6 +59,9 @@ services:
     restart: unless-stopped
     networks:
       - scan-analyzer-network
+
+volumes:
+  postgres_data:
 
 networks:
   scan-analyzer-network:

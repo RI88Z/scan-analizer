@@ -36,6 +36,8 @@ dependencies = [
 
     # NumPy constraint for PyTorch compatibility
     "numpy (>=1.26.0,<2.0.0)",
+    "sqlalchemy[asyncio] (>=2.0.45,<3.0.0)",
+    "psycopg2-binary (>=2.9.11,<3.0.0)",
 ]
 
 [[tool.poetry.source]]
