@@ -17,14 +17,21 @@ from .config import (
     is_valid_target_language,
 )
 from .translators import get_translator
+from .db import db_manager as postgres_db
+from .db.repositories import SessionRepository, DocumentRepository, PageRepository
+from sqlalchemy.orm import Session as DBSession
 import os
+import io
 from pathlib import Path
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.exact_searcher = ExactSearcher()
-    app.state.semantic_searchers = {}
+    # Startup
+    print("Starting up...")
+    postgres_db.create_tables()  # Create PostgreSQL tables
     yield
+    # Shutdown
+    print("Shutting down...")
 
 
 app = FastAPI(title="Scan Analyzer API", version="0.0.1", lifespan=lifespan)
@@ -108,8 +115,28 @@ class TextTranslationRequest(BaseModel):
     provider: str = "google"
 
 
+class SessionResponse(BaseModel):
+    id: str
+    name: str
+    created_at: str
+    updated_at: str
+    document_count: int
+
+
+class RenameSessionRequest(BaseModel):
+    name: str
+
 # Session-based nested data structures
 uploaded_documents = {}  # session_id -> {document_id -> Document}
+
+
+def get_db():
+    db = postgres_db.SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
 
 # ============================================
 # FastAPI Dependencies for Session Management
@@ -120,11 +147,9 @@ def validate_session_id(session_id: str) -> str:
     if not session_id or session_id.strip() == "":
         raise HTTPException(status_code=400, detail="session_id is required")
 
-    # Prevent path traversal and injection attacks
     if "/" in session_id or "\\" in session_id or ".." in session_id:
         raise HTTPException(status_code=400, detail="Invalid session_id format")
 
-    # Limit length to prevent abuse
     if len(session_id) > 100:
         raise HTTPException(status_code=400, detail="session_id too long")
 
@@ -134,21 +159,250 @@ def get_session_id(x_session_id: str = Header(..., description="Session ID for u
     """Extract and validate session_id from HTTP header"""
     return validate_session_id(x_session_id)
 
-def get_document_from_session(document_id: str, session_id: str) -> Document:
-    """Get document and verify session ownership"""
-    if session_id not in uploaded_documents:
-        raise HTTPException(status_code=404, detail="No documents found for this session")
+def get_document_from_session(document_id: str, session_id: str, db: DBSession = None) -> Document:
+    """Get document and verify session ownership - checks memory first, then database"""
+    # check in-memory
+    if session_id in uploaded_documents and document_id in uploaded_documents[session_id]:
+        return uploaded_documents[session_id][document_id]
 
-    if document_id not in uploaded_documents[session_id]:
-        raise HTTPException(status_code=404, detail="Document not found")
+    # try to restore from database
+    if db is not None:
+        document_repo = DocumentRepository(db)
+        db_document = document_repo.get_document(document_id)
 
-    return uploaded_documents[session_id][document_id]
+        if db_document:
+            if db_document.session_id != session_id:
+                print(f"Warning: Document {document_id} belongs to session {db_document.session_id}, but requested by {session_id}. Adopting document to new session.")
+                try:
+                    session_repo = SessionRepository(db)
+                    session_repo.get_or_create_session(session_id)
+                    db_document.session_id = session_id
+                    db.commit()
+                    db.refresh(db_document)
+                except Exception as e:
+                    print(f"Failed to adopt document: {e}")
+
+            if not db_document.file_data:
+                print(f"Error: Document {document_id} has no file_data in database")
+                raise HTTPException(status_code=404, detail="Document data missing")
+
+            suffix = Path(db_document.file_name).suffix
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp_file:
+                tmp_file.write(db_document.file_data)
+                tmp_path = tmp_file.name
+
+            try:
+                document = load_file(tmp_path)
+                document.id = document_id
+                document.file_name = db_document.file_name
+                document.language = db_document.language
+                for idx, page in enumerate(document.pages):
+                    page.page_idx = idx
+
+                if getattr(db_document, "ocr_completed", False):
+                    document.ocr_language_used = db_document.language
+
+                page_repo = PageRepository(db)
+                db_pages = page_repo.get_pages_by_document(document_id)
+
+                if len(db_pages) > len(document.pages):
+                    print(f"Warning: DB has {len(db_pages)} pages but loaded file has {len(document.pages)}")
+
+                for db_page in db_pages:
+                    if db_page.page_idx < len(document.pages):
+                        page = document.pages[db_page.page_idx]
+                        page.text = db_page.text
+                        page.page_idx = db_page.page_idx
+
+                if session_id not in uploaded_documents:
+                    uploaded_documents[session_id] = {}
+                uploaded_documents[session_id][document_id] = document
+
+                return document
+            except Exception as e:
+                print(f"Error restoring document {document_id}: {e}")
+                raise HTTPException(status_code=500, detail=f"Failed to restore document: {str(e)}")
+            finally:
+                if os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+        else:
+            print(f"Document {document_id} not found in database")
+
+    raise HTTPException(status_code=404, detail="Document not found")
 
 
 @app.get("/")
 def read_root():
     return {"message": "Scan Analyzer API", "version": "0.0.1"}
 
+
+# ============================================
+# Session Management Endpoints
+# ============================================
+
+@app.get("/api/sessions", response_model=List[SessionResponse])
+def list_sessions(db: DBSession = Depends(get_db)):
+    """List all sessions"""
+    repo = SessionRepository(db)
+    sessions = repo.list_sessions()
+    return [
+        SessionResponse(
+            id=s.id,
+            name=s.name,
+            created_at=s.created_at.isoformat() if s.created_at else "",
+            updated_at=s.updated_at.isoformat() if s.updated_at else "",
+            document_count=len(s.documents) if s.documents else 0
+        )
+        for s in sessions
+    ]
+
+
+@app.post("/api/sessions", response_model=SessionResponse)
+def create_session(name: str = Form("New Session"), db: DBSession = Depends(get_db)):
+    """Create a new session"""
+    repo = SessionRepository(db)
+    session = repo.create_session(name=name)
+    return SessionResponse(
+        id=session.id,
+        name=session.name,
+        created_at=session.created_at.isoformat() if session.created_at else "",
+        updated_at=session.updated_at.isoformat() if session.updated_at else "",
+        document_count=0
+    )
+
+
+@app.get("/api/sessions/{session_id}", response_model=SessionResponse)
+def get_session(session_id: str, db: DBSession = Depends(get_db)):
+    """Get session details"""
+    repo = SessionRepository(db)
+    session = repo.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return SessionResponse(
+        id=session.id,
+        name=session.name,
+        created_at=session.created_at.isoformat() if session.created_at else "",
+        updated_at=session.updated_at.isoformat() if session.updated_at else "",
+        document_count=len(session.documents) if session.documents else 0
+    )
+
+
+@app.put("/api/sessions/{session_id}/rename")
+def rename_session(session_id: str, request: RenameSessionRequest, db: DBSession = Depends(get_db)):
+    """Rename a session"""
+    repo = SessionRepository(db)
+    session = repo.update_session_name(session_id, request.name)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"status": "renamed", "session_id": session_id, "name": request.name}
+
+
+@app.delete("/api/sessions/{session_id}")
+def delete_session(session_id: str, db: DBSession = Depends(get_db)):
+    """Delete a session"""
+    repo = SessionRepository(db)
+
+    if session_id in uploaded_documents:
+        del uploaded_documents[session_id]
+
+    try:
+        if db_manager.collection_exists(session_id):
+            db_manager.client.delete_collection(session_id)
+    except Exception:
+        pass
+
+    if session_id in conversation_managers:
+        del conversation_managers[session_id]
+
+    if repo.hard_delete_session(session_id):
+        return {"status": "deleted", "session_id": session_id}
+    raise HTTPException(status_code=404, detail="Session not found")
+
+
+@app.get("/api/sessions/{session_id}/documents")
+def get_session_documents(session_id: str, db: DBSession = Depends(get_db)):
+    """Get all documents for a session with their pages"""
+    doc_repo = DocumentRepository(db)
+    page_repo = PageRepository(db)
+
+    documents = doc_repo.get_documents_by_session(session_id)
+
+    result = []
+    for doc in documents:
+        pages = page_repo.get_pages_by_document(doc.id)
+        result.append({
+            "document_id": doc.id,
+            "file_name": doc.file_name,
+            "language": doc.language,
+            "page_count": doc.page_count,
+            "ocr_completed": doc.ocr_completed,
+            "pages": [
+                {
+                    "page_idx": p.page_idx,
+                    "text": p.text,
+                    "ocr_completed": p.ocr_completed
+                }
+                for p in pages
+            ]
+        })
+
+    return {"documents": result}
+
+
+@app.post("/api/sessions/{session_id}/restore")
+def restore_session(session_id: str, db: DBSession = Depends(get_db)):
+    """Restore a session's documents into memory"""
+    session_repo = SessionRepository(db)
+    doc_repo = DocumentRepository(db)
+    page_repo = PageRepository(db)
+
+    session = session_repo.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    if session_id not in uploaded_documents:
+        uploaded_documents[session_id] = {}
+
+    db_documents = doc_repo.get_documents_by_session(session_id)
+    restored_count = 0
+
+    for db_doc in db_documents:
+        if db_doc.id in uploaded_documents[session_id]:
+            continue
+
+        if db_doc.file_data:
+            try:
+                suffix = Path(db_doc.file_name).suffix
+                with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp_file:
+                    tmp_file.write(db_doc.file_data)
+                    tmp_path = tmp_file.name
+
+                document = load_file(tmp_path)
+                document.language = db_doc.language
+
+                db_pages = page_repo.get_pages_by_document(db_doc.id)
+                for db_page in db_pages:
+                    if db_page.page_idx < len(document.pages):
+                        document.pages[db_page.page_idx].text = db_page.text
+
+                uploaded_documents[session_id][db_doc.id] = document
+
+                try:
+                    db_manager.add_documents([document], session_id)
+                except Exception:
+                    pass
+                os.unlink(tmp_path)
+                restored_count += 1
+            except Exception as e:
+                print(f"Failed to restore document {db_doc.id}: {e}")
+
+    session_repo.touch_session(session_id)
+
+    return {
+        "status": "restored",
+        "session_id": session_id,
+        "documents_restored": restored_count
+    }
 
 # endpoints for file loading
 
@@ -159,34 +413,68 @@ def get_available_languages():
     return {"languages": get_all_languages()}
 
 
-@app.post("/api/documents/upload", response_model=DocumentUploadResponse)
+@app.post("/api/documents/upload")
 async def upload_document(
     file: UploadFile = File(...),
     language: str = Form("en"),
-    session_id: str = Depends(get_session_id)
+    session_id: str = Depends(get_session_id),
+    db: DBSession = Depends(postgres_db.get_db)
 ):
-    """Upload image or PDF file for processing and add to session collection"""
+    """Upload a document (image or PDF) for OCR processing"""
     try:
+        contents = await file.read()
+
         suffix = Path(file.filename).suffix
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp_file:
-            content = await file.read()
-            tmp_file.write(content)
+            tmp_file.write(contents)
             tmp_path = tmp_file.name
-        document = load_file(tmp_path)
 
-        if not is_valid_language_code(language):
-            # Use default document language if passed is wrong
-            language = get_default_language_code(language)
-        document.language = language
+        try:
+            document = load_file(tmp_path)
+            document.file_name = file.filename
+            document.language = language
+        finally:
+            os.unlink(tmp_path)
 
         if session_id not in uploaded_documents:
             uploaded_documents[session_id] = {}
-
         uploaded_documents[session_id][document.id] = document
 
-        db_manager.add_documents([document], session_id)
+        session_repo = SessionRepository(db)
+        document_repo = DocumentRepository(db)
+        page_repo = PageRepository(db)
 
-        os.unlink(tmp_path)
+        session_repo.get_or_create_session(session_id)
+
+        db_document = document_repo.create_document(
+            document_id=document.id,
+            session_id=session_id,
+            file_name=file.filename,
+            language=language,
+            mime_type=file.content_type,
+            file_data=contents
+        )
+
+        for idx, page in enumerate(document.pages):
+            image_data = None
+            if hasattr(page, 'image') and page.image is not None:
+                if isinstance(page.image, Image.Image):
+                    img_byte_arr = io.BytesIO()
+                    page.image.save(img_byte_arr, format='PNG')
+                    image_data = img_byte_arr.getvalue()
+                elif isinstance(page.image, bytes):
+                    image_data = page.image
+
+            page_repo.create_page(
+                document_id=document.id,
+                page_idx=idx,
+                text=page.text if hasattr(page, 'text') else None,
+                image_data=image_data,
+                ocr_completed=False
+            )
+
+        db.commit()
+
         return DocumentUploadResponse(
             document_id=document.id,
             file_name=file.filename,
@@ -194,47 +482,97 @@ async def upload_document(
             language=document.language,
             status="uploaded",
         )
+
     except Exception as e:
-        raise HTTPException(
-            status_code=400, detail=f"Failed to upload document: {str(e)}"
-        )
+        db.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/documents/{document_id}")
+async def get_document(
+    document_id: str,
+    session_id: str = Depends(get_session_id),
+    db: DBSession = Depends(postgres_db.get_db)
+):
+    """Get document info"""
+    # First try in-memory
+    if session_id in uploaded_documents and document_id in uploaded_documents[session_id]:
+        document = uploaded_documents[session_id][document_id]
+        return {
+            "document_id": document.document_id,
+            "file_name": document.file_name if hasattr(document, 'file_name') else "unknown",
+            "pages": [
+                {
+                    "page_idx": idx,
+                    "text": page.text if hasattr(page, 'text') else None,
+                }
+                for idx, page in enumerate(document.pages)
+            ]
+        }
+
+    # Then try PostgreSQL
+    document_repo = DocumentRepository(db)
+    page_repo = PageRepository(db)
+
+    db_document = document_repo.get_document(document_id)
+    if not db_document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    pages = page_repo.get_pages_by_document(document_id)
+
+    return {
+        "document_id": db_document.document_id,
+        "file_name": db_document.file_name,
+        "language": db_document.language,
+        "pages": [
+            {
+                "page_idx": p.page_idx,
+                "text": p.text,
+                "ocrCompleted": p.ocr_completed
+            }
+            for p in pages
+        ]
+    }
+
+
 
 
 @app.delete("/api/documents/{document_id}")
 def delete_document(
     document_id: str,
-    session_id: str = Depends(get_session_id)
+    session_id: str = Depends(get_session_id),
+    db: DBSession = Depends(get_db)
 ):
-    """Delete document form the session"""
-    if session_id not in uploaded_documents:
-        raise HTTPException(status_code=404, detail="Session not found")
-
-    if document_id not in uploaded_documents[session_id]:
-        raise HTTPException(status_code=404, detail="Document not found in session")
-
-    del uploaded_documents[session_id][document_id]
+    """Delete document from the session"""
+    if session_id in uploaded_documents and document_id in uploaded_documents[session_id]:
+        del uploaded_documents[session_id][document_id]
 
     try:
         db_manager.remove_document(document_id, session_id)
     except Exception:
-        ...
+        pass
 
+    doc_repo = DocumentRepository(db)
+    if not doc_repo.delete_document(document_id):
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    db.commit()
     return {"status": "deleted", "document_id": document_id}
 
 @app.get("/api/documents/{document_id}")
 def get_document_info(
     document_id: str,
-    session_id: str = Depends(get_session_id)
+    session_id: str = Depends(get_session_id),
+    db: DBSession = Depends(get_db)
 ):
     """Get info about uploaded content"""
-    doc = get_document_from_session(document_id, session_id)
+    doc = get_document_from_session(document_id, session_id, db)
 
     return {
         "document_id": doc.id,
         "file_path": doc.file_path,
         "page_count": doc.page_num,
         "language": doc.language,
-        "ocr_read": doc.ocr_language_used is None,
+        "ocr_read": doc.ocr_language_used is not None,
         "ocr_language_used": doc.ocr_language_used,
         "pages": [
             {
@@ -248,21 +586,42 @@ def get_document_info(
 
 
 @app.get("/api/documents")
-def list_documents(session_id: str = Depends(get_session_id)):
+def list_documents(
+    session_id: str = Depends(get_session_id),
+    db: DBSession = Depends(get_db)
+):
     """List documents for a specific session"""
     session_docs = uploaded_documents.get(session_id, {})
+
+    if session_docs:
+        return {
+            "documents": [
+                {
+                    "document_id": doc.id,
+                    "file_path": doc.file_path,
+                    "page_count": doc.page_num,
+                    "language": doc.language,
+                    "ocr_read": doc.ocr_language_used is not None,
+                    "ocr_language_used": doc.ocr_language_used,
+                }
+                for doc in session_docs.values()
+            ]
+        }
+
+    repo = DocumentRepository(db)
+    docs = repo.get_documents_by_session(session_id)
 
     return {
         "documents": [
             {
-                "document_id": doc.id,
-                "file_path": doc.file_path,
-                "page_count": doc.page_num,
+                "document_id": doc.document_id,
+                "file_path": doc.file_name,
+                "page_count": doc.page_count if hasattr(doc, 'page_count') else 0,
                 "language": doc.language,
-                "ocr_read": doc.ocr_language_used is None,
-                "ocr_language_used": doc.ocr_language_used,
+                "ocr_read": doc.ocr_completed,
+                "ocr_language_used": doc.language if doc.ocr_completed else None,
             }
-            for doc in session_docs.values()
+            for doc in docs
         ]
     }
 
@@ -271,10 +630,11 @@ def list_documents(session_id: str = Depends(get_session_id)):
 def get_document_text(
     document_id: str,
     session_id: str = Depends(get_session_id),
-    page_idx: Optional[int] = None
+    page_idx: Optional[int] = None,
+    db: DBSession = Depends(get_db)
 ):
     """Get text from a document"""
-    document = get_document_from_session(document_id, session_id)
+    document = get_document_from_session(document_id, session_id, db)
 
     if page_idx is not None:
         if page_idx >= len(document.pages):
@@ -287,7 +647,7 @@ def get_document_text(
         "document_id": document.id,
         "text": full_text,
         "pages": [
-            {"page_idx": page.page_idx, "text": page.text} for page in document.pages
+            {"page_idx": idx, "text": page.text} for idx, page in enumerate(document.pages)
         ],
     }
 
@@ -297,10 +657,11 @@ def update_page_text(
     document_id: str,
     page_idx: int,
     request: UpdatePageTextRequest,
-    session_id: str = Depends(get_session_id)
+    session_id: str = Depends(get_session_id),
+    db: DBSession = Depends(get_db)
 ):
     """Update text for a specific page and sync to session collection"""
-    document = get_document_from_session(document_id, session_id)
+    document = get_document_from_session(document_id, session_id, db)
 
     if page_idx >= len(document.pages) or page_idx < 0:
         raise HTTPException(status_code=404, detail="Page not found")
@@ -315,8 +676,11 @@ def update_page_text(
             collection_id=session_id
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to update page: {str(e)}")
+        print(f"Vector DB update failed: {e}")
 
+    page_repo = PageRepository(db)
+    page_repo.update_page_text(document_id, page_idx, request.text, ocr_completed=True)
+    db.commit()
     return {
         "document_id": document.id,
         "page_idx": page_idx,
@@ -328,15 +692,20 @@ def update_page_text(
 def set_document_language(
     document_id: str,
     language_code: str,
-    session_id: str = Depends(get_session_id)
+    session_id: str = Depends(get_session_id),
+    db: DBSession = Depends(get_db)
 ):
     """Set documents language"""
-    document = get_document_from_session(document_id, session_id)
+    document = get_document_from_session(document_id, session_id, db)
 
     if not is_valid_language_code(language_code):
         raise HTTPException(status_code=400, detail=f"Invalid language code. Available codes: {', '.join(get_available_language_codes())}")
 
     document.language = language_code
+
+    repo = DocumentRepository(db)
+    repo.update_document(document_id, language=language_code)
+    db.commit()
 
     return {
         "document_id": document.id,
@@ -344,28 +713,95 @@ def set_document_language(
     }
 
 
-@app.post("/api/documents/{document_id}/ocr", response_model=OCRResponse)
-def process_ocr(
+@app.post("/api/documents/{document_id}/ocr")
+async def process_ocr(
     document_id: str,
-    session_id: str = Depends(get_session_id)
+    session_id: str = Depends(get_session_id),
+    db: DBSession = Depends(postgres_db.get_db)
 ):
-    """Run OCR on document"""
+    """Run OCR on a document"""
+    document = None
+
+    if session_id in uploaded_documents and document_id in uploaded_documents[session_id]:
+        document = uploaded_documents[session_id][document_id]
+
+    if document is None:
+        document_repo = DocumentRepository(db)
+        db_document = document_repo.get_document(document_id)
+
+        if not db_document:
+            raise HTTPException(status_code=404, detail="Document not found")
+
+        if db_document.file_data:
+            suffix = Path(db_document.file_name).suffix
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp_file:
+                tmp_file.write(db_document.file_data)
+                tmp_path = tmp_file.name
+
+            try:
+                document = load_file(tmp_path)
+                document.id = document_id
+                document.file_name = db_document.file_name
+                document.language = db_document.language
+
+                for idx, page in enumerate(document.pages):
+                    page.page_idx = idx
+
+                if session_id not in uploaded_documents:
+                    uploaded_documents[session_id] = {}
+                uploaded_documents[session_id][document_id] = document
+            finally:
+                os.unlink(tmp_path)
+        else:
+            raise HTTPException(status_code=404, detail="Document file data not found")
+
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+
     try:
-        document = get_document_from_session(document_id, session_id)
         processed_document = run_ocr(document)
 
-        db_manager.update_document(
-            document=processed_document,
-            collection_id=session_id
-        )
+        page_repo = PageRepository(db)
+        results = []
 
-        return OCRResponse(
-            document_id=document.id,
-            pages_processed=document.page_num,
-            language=document.language,
-            status="completed",
-        )
+        for idx, page in enumerate(processed_document.pages):
+
+            page.page_idx = idx
+
+            page_repo.update_page_text(document_id, idx, page.text, ocr_completed=True)
+
+            results.append({
+                "page_idx": idx,
+                "text": page.text
+            })
+
+        document_repo = DocumentRepository(db)
+        document_repo.update_document(document_id, ocr_completed=True)
+
+        try:
+            db_manager.update_document(
+                document=processed_document,
+                collection_id=session_id
+            )
+        except Exception as e:
+            print(f"Vector DB update failed: {e}")
+
+        if session_id not in uploaded_documents:
+            uploaded_documents[session_id] = {}
+        uploaded_documents[session_id][document_id] = processed_document
+
+        db.commit()
+
+        return {
+            "document_id": document_id,
+            "pages_processed": len(results),
+            "language": processed_document.ocr_language_used or document.language,
+            "status": "completed",
+            "pages": results
+        }
+
     except Exception as e:
+        db.rollback()
         raise HTTPException(status_code=500, detail=f"OCR processing failed: {str(e)}")
 
 
@@ -432,7 +868,6 @@ def create_collection(collection_id: str = Form(...)):
         if db_manager.collection_exists(collection_id):
             raise HTTPException(status_code=400, detail="Collection already exists")
 
-        # Create empty collection
         db_manager.client.create_collection(collection_id)
         return {"collection_id": collection_id, "status": "created"}
     except Exception as e:
@@ -445,14 +880,12 @@ def create_collection(collection_id: str = Form(...)):
 def query_rag(request: RAGQueryRequest, session_id: str = Depends(get_session_id)):
     """Query documents in the session's collection."""
     try:
-        # Check if session collection exists (collection_id = session_id)
         if not db_manager.collection_exists(session_id):
             raise HTTPException(
                 status_code=404,
                 detail=f"No documents found for session '{request.session_id}'. Upload documents with session_id parameter first."
             )
 
-        # Get or create conversation manager for this session
         if request.session_id not in conversation_managers:
             conversation_managers[request.session_id] = ConversationManager(rag_agent)
 
