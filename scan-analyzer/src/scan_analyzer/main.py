@@ -245,9 +245,10 @@ def list_sessions(db: DBSession = Depends(get_db)):
     """List all sessions"""
     repo = SessionRepository(db)
     sessions = repo.list_sessions()
+
     return [
         SessionResponse(
-            id=s.id,
+            id=s.session_id,  # FIX: Changed s.id to s.session_id
             name=s.name,
             created_at=s.created_at.isoformat() if s.created_at else "",
             updated_at=s.updated_at.isoformat() if s.updated_at else "",
@@ -262,8 +263,10 @@ def create_session(name: str = Form("New Session"), db: DBSession = Depends(get_
     """Create a new session"""
     repo = SessionRepository(db)
     session = repo.create_session(name=name)
+    db.commit()
+    db.refresh(session)
     return SessionResponse(
-        id=session.id,
+        id=session.session_id,  # FIX: Changed session.id to session.session_id
         name=session.name,
         created_at=session.created_at.isoformat() if session.created_at else "",
         updated_at=session.updated_at.isoformat() if session.updated_at else "",
@@ -279,13 +282,12 @@ def get_session(session_id: str, db: DBSession = Depends(get_db)):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     return SessionResponse(
-        id=session.id,
+        id=session.session_id,  # FIX: Changed session.id to session.session_id
         name=session.name,
         created_at=session.created_at.isoformat() if session.created_at else "",
         updated_at=session.updated_at.isoformat() if session.updated_at else "",
         document_count=len(session.documents) if session.documents else 0
     )
-
 
 @app.put("/api/sessions/{session_id}/rename")
 def rename_session(session_id: str, request: RenameSessionRequest, db: DBSession = Depends(get_db)):
@@ -294,6 +296,7 @@ def rename_session(session_id: str, request: RenameSessionRequest, db: DBSession
     session = repo.update_session_name(session_id, request.name)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
+    db.commit()
     return {"status": "renamed", "session_id": session_id, "name": request.name}
 
 
@@ -315,6 +318,7 @@ def delete_session(session_id: str, db: DBSession = Depends(get_db)):
         del conversation_managers[session_id]
 
     if repo.hard_delete_session(session_id):
+        db.commit()
         return {"status": "deleted", "session_id": session_id}
     raise HTTPException(status_code=404, detail="Session not found")
 
@@ -329,12 +333,13 @@ def get_session_documents(session_id: str, db: DBSession = Depends(get_db)):
 
     result = []
     for doc in documents:
-        pages = page_repo.get_pages_by_document(doc.id)
+        # FIX: Use doc.document_id not doc.id
+        pages = page_repo.get_pages_by_document(doc.document_id)
         result.append({
-            "document_id": doc.id,
+            "document_id": doc.document_id,
             "file_name": doc.file_name,
             "language": doc.language,
-            "page_count": doc.page_count,
+            "page_count": len(pages),
             "ocr_completed": doc.ocr_completed,
             "pages": [
                 {
@@ -342,7 +347,7 @@ def get_session_documents(session_id: str, db: DBSession = Depends(get_db)):
                     "text": p.text,
                     "ocr_completed": p.ocr_completed
                 }
-                for p in pages
+                for p in sorted(pages, key=lambda x: x.page_idx)
             ]
         })
 
@@ -498,7 +503,7 @@ async def get_document(
     if session_id in uploaded_documents and document_id in uploaded_documents[session_id]:
         document = uploaded_documents[session_id][document_id]
         return {
-            "document_id": document.document_id,
+            "document_id": document.id,
             "file_name": document.file_name if hasattr(document, 'file_name') else "unknown",
             "pages": [
                 {
@@ -591,35 +596,39 @@ def list_documents(
     db: DBSession = Depends(get_db)
 ):
     """List documents for a specific session"""
+    # 1. Check in-memory first (for active session)
     session_docs = uploaded_documents.get(session_id, {})
-
     if session_docs:
         return {
             "documents": [
                 {
                     "document_id": doc.id,
-                    "file_path": doc.file_path,
+                    "file_name": doc.file_name,
                     "page_count": doc.page_num,
                     "language": doc.language,
                     "ocr_read": doc.ocr_language_used is not None,
                     "ocr_language_used": doc.ocr_language_used,
+                    "status": "ready"
                 }
                 for doc in session_docs.values()
             ]
         }
 
+    # 2. Fallback to Database
     repo = DocumentRepository(db)
     docs = repo.get_documents_by_session(session_id)
 
     return {
         "documents": [
             {
-                "document_id": doc.document_id,
-                "file_path": doc.file_name,
-                "page_count": doc.page_count if hasattr(doc, 'page_count') else 0,
-                "language": doc.language,
-                "ocr_read": doc.ocr_completed,
-                "ocr_language_used": doc.language if doc.ocr_completed else None,
+                # Handle both SQLAlchemy model (.id) and Pydantic/Dict keys
+                "document_id": str(getattr(doc, "id", "")),
+                "file_name": getattr(doc, "file_name", "Unknown Document"),
+                "page_count": getattr(doc, "page_count", 0),
+                "language": getattr(doc, "language", "en"),
+                "ocr_read": getattr(doc, "ocr_completed", False),
+                "ocr_language_used": getattr(doc, "language", None) if getattr(doc, "ocr_completed", False) else None,
+                "status": "stored"
             }
             for doc in docs
         ]

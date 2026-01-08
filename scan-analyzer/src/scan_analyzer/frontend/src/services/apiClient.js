@@ -5,9 +5,9 @@ const defaultLanguage = navigator.languages[0].split('-')[0];
 const SESSION_KEY = 'scan_analyzer_session_id';
 
 function getOrCreateSessionId() {
-  let sessionId = sessionStorage.getItem(SESSION_KEY);
+  // FIX: Use localStorage consistently (was using sessionStorage)
+  let sessionId = localStorage.getItem(SESSION_KEY);
   if (!sessionId) {
-    // Generate a longer session ID with more entropy
     const timestamp = Date.now();
     const random1 = Math.random().toString(36).substring(2, 15);
     const random2 = Math.random().toString(36).substring(2, 15);
@@ -42,7 +42,7 @@ class ScanAnalyzerAPI {
     localStorage.removeItem(SESSION_KEY);
   }
 
-async getAllSessions() {
+  async getAllSessions() {
     const response = await fetch(`${API_BASE_URL}/api/sessions`, {
       headers: getSessionHeaders()
     });
@@ -54,15 +54,14 @@ async getAllSessions() {
     return response.json();
   }
 
-  // Create a new session
   async createSession(name = null) {
+    const formData = new FormData();
+    formData.append('name', name || 'New Session');
+
     const response = await fetch(`${API_BASE_URL}/api/sessions`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getSessionHeaders()
-      },
-      body: JSON.stringify({ name })
+      headers: getSessionHeaders(),
+      body: formData
     });
 
     if (!response.ok) {
@@ -72,7 +71,6 @@ async getAllSessions() {
     return response.json();
   }
 
-  // Get session details with documents
   async getSession(sessionId) {
     const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}`, {
       headers: getSessionHeaders()
@@ -85,10 +83,9 @@ async getAllSessions() {
     return response.json();
   }
 
-  // Rename a session
   async renameSession(sessionId, newName) {
     const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/rename`, {
-      method: 'POST',
+      method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
         ...getSessionHeaders()
@@ -103,7 +100,6 @@ async getAllSessions() {
     return response.json();
   }
 
-  // Delete a session
   async deleteSession(sessionId) {
     const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}`, {
       method: 'DELETE',
@@ -113,6 +109,22 @@ async getAllSessions() {
     if (!response.ok) {
       const error = await response.json();
       throw new Error(error.detail || 'Failed to delete session');
+    }
+    return response.json();
+  }
+
+  // Get documents with full page details for a session
+  async getSessionDocuments(sessionId) {
+    // First set the session
+    this.setCurrentSession(sessionId);
+
+    const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/documents`, {
+      headers: getSessionHeaders()
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Failed to fetch session documents');
     }
     return response.json();
   }
@@ -136,7 +148,6 @@ async getAllSessions() {
     }
     return response.json();
   }
-
 
   async deleteDocument(documentId) {
     const response = await fetch(`${API_BASE_URL}/api/documents/${documentId}`, {
@@ -183,7 +194,7 @@ async getAllSessions() {
 
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(error.detail || `Failed to change language for ${languageCode} for document with id ${documentId}`);
+      throw new Error(error.detail || `Failed to change language`);
     }
     return response.json();
   }
@@ -287,8 +298,6 @@ async getAllSessions() {
   }
 
   // ============= RAG ENDPOINTS =============
-  // Note: Collections are auto-created and documents auto-added on upload
-  // Manual collection management endpoints removed from frontend
 
   async queryRAG(query, sessionId = 'default') {
     const response = await fetch(`${API_BASE_URL}/api/rag/query`, {

@@ -9,8 +9,13 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
 
   if (!page) return <div className="card">Select a page from the list.</div>;
 
-  const isImage = page.file.type.startsWith("image");
-  const isPdf = page.file.type === "application/pdf" || page.file.name.toLowerCase().endsWith(".pdf");
+  // Handle both new uploads (with file object) and restored pages (without file object)
+  const fileName = page.file?.name || page.file_name || `Page ${page.page_idx + 1}`;
+  const fileType = page.file?.type || page.type || "unknown";
+  const isImage = fileType.startsWith("image");
+  const isPdf = fileType === "application/pdf" || fileName.toLowerCase().endsWith(".pdf");
+  const hasPreview = page.url || page.file;
+  const isRestored = !page.file; // Document was restored from database
 
   const handleRecognize = async () => {
     setLoading(true);
@@ -77,7 +82,7 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
     const text = page.text || "";
 
     if (!text) {
-      return <div style={{ color: 'var(--text-secondary)', fontStyle: 'italic' }}>No text available</div>;
+      return <div style={{ color: 'var(--text-secondary)', fontStyle: 'italic' }}>No text available. Click "Recognize" to run OCR.</div>;
     }
 
     if (matches.length === 0) {
@@ -130,13 +135,70 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
     }
   };
 
+  const renderPreview = () => {
+    // If restored from database without preview URL
+    if (isRestored && !page.url) {
+      return (
+        <div style={{
+          padding: 40,
+          textAlign: 'center',
+          backgroundColor: 'rgba(0, 0, 0, 0.2)',
+          borderRadius: '8px',
+          border: '1px dashed var(--border)'
+        }}>
+          <div style={{ fontSize: '48px', marginBottom: '16px' }}>📄</div>
+          <div style={{ color: "var(--text-secondary)", marginBottom: '8px' }}>
+            Preview not available for restored documents
+          </div>
+          <div style={{ color: "var(--text-secondary)", fontSize: '12px' }}>
+            {fileName}
+          </div>
+          {page.text && (
+            <div style={{
+              marginTop: '12px',
+              padding: '8px 16px',
+              backgroundColor: 'rgba(0, 243, 255, 0.1)',
+              borderRadius: '4px',
+              color: 'var(--neon-blue)',
+              fontSize: '12px'
+            }}>
+              ✓ OCR text available below
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Normal preview for newly uploaded files
+    if (isImage && page.url) {
+      return <img src={page.url} alt="preview" className="img-preview" />;
+    } else if (isPdf && page.url) {
+      return (
+        <object data={page.url} type="application/pdf" width="100%" height="400">
+          PDF preview not supported
+        </object>
+      );
+    } else if (page.url) {
+      return <img src={page.url} alt="preview" className="img-preview" />;
+    } else {
+      return (
+        <div style={{ padding: 20, color: "var(--text-secondary)" }}>
+          Preview not supported for this file type
+        </div>
+      );
+    }
+  };
+
   return (
     <div className="viewer">
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <div style={{ fontSize: 16, color: "var(--text-secondary)" }}>{page.file.name}</div>
-            <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>Type: {page.file.type || "unknown"}</div>
+            <div style={{ fontSize: 16, color: "var(--text-secondary)" }}>{fileName}</div>
+            <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+              Type: {fileType}
+              {isRestored && <span style={{ marginLeft: 8, color: 'var(--neon-blue)' }}>(Restored)</span>}
+            </div>
           </div>
           <div className="controls">
             <button className="small-btn" onClick={handleRecognize} disabled={loading || isEditing}>
@@ -147,7 +209,7 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
                 <button className="small-btn" onClick={handleEdit} disabled={loading}>
                   Edit
                 </button>
-                <button className="small-btn" onClick={() => onDownloadText(page.page_idx)}>
+                <button className="small-btn" onClick={() => onDownloadText(page.page_idx)} disabled={!page.text}>
                   Download TXT
                 </button>
               </>
@@ -171,17 +233,7 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
         )}
 
         <div style={{ marginTop: 12 }}>
-          {isImage ? (
-            <img src={page.url} alt="preview" className="img-preview" />
-          ) : isPdf ? (
-            <object data={page.url} type="application/pdf" width="100%" height="400">
-              PDF preview not supported
-            </object>
-          ) : (
-            <div style={{ padding: 20, color: "var(--text-secondary)" }}>
-              Preview not supported for this file type
-            </div>
-          )}
+          {renderPreview()}
         </div>
 
         {/* Page Navigation */}
@@ -221,6 +273,7 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
             />
           ) : (
             <div
+              onMouseUp={onTextSelect}
               style={{
                 padding: '10px',
                 minHeight: '300px',
