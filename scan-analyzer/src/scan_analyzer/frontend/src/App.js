@@ -319,7 +319,7 @@ function App() {
 
         {/* Right Sidebar - AI, Search, Translate */}
         <aside className="sidebar sidebar-right">
-          <AIAssistantSection documents={documents} />
+          <AIAssistantSection documents={documents} sessionId={sessionId} />
           <SearchSection
             key={documents.length}
             documents={documents}

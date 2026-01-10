@@ -44,6 +44,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.state.exact_searcher = ExactSearcher()
+app.state.semantic_searchers = {}
+
 # Managers
 
 db_manager = VectorDBManager(db_path="./vector_db", chunk_size=1024, chunk_overlap=128)
@@ -889,22 +892,42 @@ def create_collection(collection_id: str = Form(...)):
 def query_rag(request: RAGQueryRequest, session_id: str = Depends(get_session_id)):
     """Query documents in the session's collection."""
     try:
-        if not db_manager.collection_exists(session_id):
-            raise HTTPException(
-                status_code=404,
-                detail=f"No documents found for session '{request.session_id}'. Upload documents with session_id parameter first."
-            )
+        # Use session_id from header, not from request body
+        actual_session_id = session_id
 
-        if request.session_id not in conversation_managers:
-            conversation_managers[request.session_id] = ConversationManager(rag_agent)
+        if not db_manager.collection_exists(actual_session_id):
+            # Try to create collection and index existing documents
+            session_docs = uploaded_documents.get(actual_session_id, {})
+            if session_docs:
+                # Index documents that have OCR text
+                docs_with_text = [
+                    doc for doc in session_docs.values()
+                    if any(page.text for page in doc.pages)
+                ]
+                if docs_with_text:
+                    db_manager.add_documents(docs_with_text, actual_session_id)
+                else:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"No documents with OCR text found. Please run OCR on your documents first."
+                    )
+            else:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"No documents found for session. Upload documents first."
+                )
 
-        manager = conversation_managers[request.session_id]
-        answer = manager.add_user_message(request.query, session_id)
+        if actual_session_id not in conversation_managers:
+            conversation_managers[actual_session_id] = ConversationManager(rag_agent)
 
-        return RAGQueryResponse(answer=answer, session_id=request.session_id)
+        manager = conversation_managers[actual_session_id]
+        answer = manager.add_user_message(request.query, actual_session_id)
+
+        return RAGQueryResponse(answer=answer, session_id=actual_session_id)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"RAG query failed: {str(e)}")
-
 
 @app.get("/api/rag/conversation/{session_id}")
 def get_conversation_history(session_id: str):

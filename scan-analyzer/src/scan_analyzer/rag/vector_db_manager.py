@@ -117,7 +117,7 @@ class VectorDBManager:
                     chunks_added += 1
 
         return chunks_added
-    
+
     def add_page(
         self,
         document_id: str,
@@ -254,11 +254,13 @@ class VectorDBManager:
 
         Returns:
             int: Number of chunks added
-
-        Raises:
-            CollectionNotFoundError: If collection doesn't exist
         """
-        self.remove_document(document.id, collection_id)
+        # Try to remove existing document chunks, but don't fail if collection doesn't exist
+        try:
+            self.remove_document(document.id, collection_id)
+        except CollectionNotFoundError:
+            # Collection doesn't exist yet, that's fine - we'll create it
+            pass
 
         chunks_added = self.add_documents(
             documents=[document],
@@ -277,11 +279,13 @@ class VectorDBManager:
 
         Returns:
             int: Number of chunks added
-
-        Raises:
-            CollectionNotFoundError: If collection doesn't exist
         """
-        self.remove_page(document_id, page.page_idx, collection_id)
+        # Try to remove existing page chunks, but don't fail if collection doesn't exist
+        try:
+            self.remove_page(document_id, page.page_idx, collection_id)
+        except CollectionNotFoundError:
+            # Collection doesn't exist yet, that's fine - we'll create it
+            pass
 
         chunks_added = self.add_page(
             document_id=document_id,

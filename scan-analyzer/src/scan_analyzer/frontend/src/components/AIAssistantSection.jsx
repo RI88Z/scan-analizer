@@ -1,7 +1,7 @@
 import { useState } from "react";
 import apiClient from "../services/apiClient";
 
-export default function AIAssistantSection({ documents }) {
+export default function AIAssistantSection({ documents, sessionId }) {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -19,8 +19,8 @@ export default function AIAssistantSection({ documents }) {
     setError(null);
 
     try {
-      // Query RAG - documents are automatically in session collection
-      const response = await apiClient.queryRAG(query, "ai_assistant");
+      // Query RAG using the actual session ID
+      const response = await apiClient.queryRAG(query, sessionId);
 
       // Add to conversation history
       setConversationHistory(prev => [
@@ -41,7 +41,7 @@ export default function AIAssistantSection({ documents }) {
 
   const handleClearConversation = async () => {
     try {
-      await apiClient.clearConversation("ai_assistant");
+      await apiClient.clearConversation(sessionId);
       setConversationHistory([]);
       setError(null);
     } catch (err) {
