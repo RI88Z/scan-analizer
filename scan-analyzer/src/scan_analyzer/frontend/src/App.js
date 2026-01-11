@@ -300,6 +300,7 @@ function App() {
             availableLanguages={AVAILABLE_LANGUAGES}
             onLanguageChange={handleLanguageChange}
             onDeleteDocument={handleDeleteDocument}
+            onUpdateText={handleUpdateText}
           />
         </aside>
 
