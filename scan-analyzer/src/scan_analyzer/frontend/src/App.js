@@ -102,32 +102,25 @@ function App() {
   };
 
 
-  // Handle session selection from sidebar
   const handleSessionSelect = useCallback(async (newSessionId) => {
     setIsLoading(true);
     setIsSessionSidebarOpen(false);
 
-    // Update session
     apiClient.setCurrentSession(newSessionId);
     setSessionId(newSessionId);
 
-    // Load documents for the new session
     await loadSessionDocuments(newSessionId);
     setIsLoading(false);
   }, []);
 
-  // Get currently selected document and page
   const selectedDocument = selectedDocIndex !== null ? documents[selectedDocIndex] : null;
   const selectedPage = selectedDocument?.pages?.[selectedPageIndex] || null;
   const totalPages = selectedDocument?.pages?.length || 0;
 
-  // Get matches for current page
   const currentMatches = searchMatches[`${selectedDocIndex}-${selectedPageIndex}`] || [];
 
-  // Check if there are any documents
   const hasDocuments = documents.length > 0;
 
-  // Handle new documents from FileUpload
   const handleDocumentReady = useCallback((newDocuments) => {
     setDocuments(prev => [...prev, ...newDocuments]);
     if (newDocuments.length > 0) {
@@ -136,31 +129,26 @@ function App() {
     }
   }, [documents.length]);
 
-  // Handle document selection
   const handleSelectDocument = useCallback((docIndex) => {
     setSelectedDocIndex(docIndex);
     setSelectedPageIndex(0);
     setSearchMatches({});
   }, []);
 
-  // Handle page selection
   const handleSelectPage = useCallback((pageIndex) => {
     setSelectedPageIndex(pageIndex);
   }, []);
 
-  // Handle page change (from PageViewer navigation)
   const handlePageChange = useCallback((newPageIndex) => {
     setSelectedPageIndex(newPageIndex);
   }, []);
 
-  // Handle language change for a document
   const handleLanguageChange = useCallback((documentId, docIndex, newLanguage) => {
     setDocuments(prev => prev.map((doc, idx) =>
       idx === docIndex ? { ...doc, language: newLanguage } : doc
     ));
   }, []);
 
-  // Handle document deletion
   const handleDeleteDocument = useCallback((docIndex) => {
     const docToDelete = documents[docIndex];
     if (docToDelete) {
@@ -178,7 +166,6 @@ function App() {
     }
   }, [selectedDocIndex, documents]);
 
-  // Handle text update from OCR or editing
   const handleUpdateText = useCallback((documentId, pageIdx, newText, ocrCompleted = false) => {
     setDocuments(prev => prev.map(doc => {
       if (doc.document_id === documentId) {
@@ -196,7 +183,6 @@ function App() {
     }));
   }, []);
 
-  // Handle text download
   const handleDownloadText = useCallback((pageIdx) => {
     if (!selectedDocument) return;
     const page = selectedDocument.pages.find(p => p.page_idx === pageIdx);
@@ -211,7 +197,6 @@ function App() {
     URL.revokeObjectURL(url);
   }, [selectedDocument]);
 
-  // Handle text selection for translation
   const handleTextSelect = useCallback((e) => {
     const selection = window.getSelection();
     const text = selection?.toString()?.trim();
@@ -220,18 +205,18 @@ function App() {
     }
   }, []);
 
-  // Clear text selection
+
   const handleClearSelection = useCallback(() => {
     setSelectedText("");
     window.getSelection()?.removeAllRanges();
   }, []);
 
-  // Handle search results
+
   const handleSearchResults = useCallback((matches) => {
     setSearchMatches(matches);
   }, []);
 
-  // Loading state
+
   if (isLoading) {
     return (
       <div className="app-shell">
@@ -250,7 +235,7 @@ function App() {
     );
   }
 
-  // Show large centered upload area if no documents
+
   if (!hasDocuments) {
     return (
       <div className="app-shell">
@@ -276,7 +261,6 @@ function App() {
     );
   }
 
-  // Show normal layout with sidebars after documents are uploaded
   return (
     <div className="app-shell">
       <NavBar

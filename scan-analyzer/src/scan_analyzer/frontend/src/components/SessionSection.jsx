@@ -20,7 +20,7 @@ export default function SessionSidebar({ isOpen, onClose, onSessionSelect, curre
     setError(null);
     try {
       const response = await apiClient.getAllSessions();
-      // Handle both direct array response and wrapped response object
+
       const sessionList = Array.isArray(response) ? response : (response.sessions || []);
       setSessions(sessionList);
     } catch (err) {
@@ -40,7 +40,6 @@ export default function SessionSidebar({ isOpen, onClose, onSessionSelect, curre
         apiClient.setCurrentSession(newId);
       }
 
-      // Notify parent; new session has 0 docs, so upload screen will show naturally
       onSessionSelect(newId);
       fetchSessions();
     } catch (err) {
@@ -49,17 +48,13 @@ export default function SessionSidebar({ isOpen, onClose, onSessionSelect, curre
   };
 
   const handleSelectSession = (sessionId) => {
-    // 1. Update API client state directly
+
     if (apiClient.setCurrentSession) {
       apiClient.setCurrentSession(sessionId);
     }
 
-    // 2. Notify Parent (App.js)
-    // We do NOT fetch documents here. App.js handles fetching when session ID changes.
-    // We do NOT call a restore endpoint because it might block or 404.
     onSessionSelect(sessionId);
 
-    // 3. Close sidebar
     onClose();
   };
 
@@ -93,7 +88,6 @@ export default function SessionSidebar({ isOpen, onClose, onSessionSelect, curre
     try {
       await apiClient.deleteSession(sessionId);
       if (sessionId === currentSessionId) {
-        // Recycle to a new session if current is deleted
         await handleNewSession();
       } else {
         fetchSessions();

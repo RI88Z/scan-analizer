@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import apiClient from "../services/apiClient"; // Importujemy klienta API
+import apiClient from "../services/apiClient";
 
 export default function TranslateSection({ selectedText, onClearSelection }) {
   const [translator, setTranslator] = useState("google");
@@ -30,14 +30,13 @@ export default function TranslateSection({ selectedText, onClearSelection }) {
     }
   };
 
-  // Upewnij się, że te języki pokrywają się z tym, co masz w backendzie (languages.py)
   const languages = [
     { code: "pl", name: "Polish" },
     { code: "en", name: "English" },
     { code: "de", name: "German" },
     { code: "es", name: "Spanish" },
     { code: "fr", name: "French" },
-    // { code: "ja", name: "Japanese" } // Odkomentuj tylko jeśli dodałeś to w backendzie!
+
   ];
 
   return (
@@ -81,7 +80,7 @@ export default function TranslateSection({ selectedText, onClearSelection }) {
             <button
               onClick={() => {
                 onClearSelection();
-                setTranslatedText(""); // Czyścimy tłumaczenie po odznaczeniu
+                setTranslatedText("");
                 setError(null);
               }}
               className="small-btn"
@@ -117,7 +116,7 @@ export default function TranslateSection({ selectedText, onClearSelection }) {
               borderRadius: '6px',
               fontSize: '0.9rem',
               border: '1px solid rgba(0, 243, 255, 0.2)',
-              whiteSpace: 'pre-wrap' // Zachowuje formatowanie tekstu
+              whiteSpace: 'pre-wrap'
             }}>
               {translatedText}
             </div>
