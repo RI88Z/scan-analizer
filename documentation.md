@@ -27,10 +27,10 @@ docker-compose up
 ## Interfejs aplikacji
 
 ### Ekran startowy
-![](image.webp)
+![](img/image.webp)
 
 ### Widok po przesłaniu pliku
-![](projekt.webp)
+![](img/projekt.webp)
 
 Funkcjonalności
 - Wczytanie pliku/plików w formacie PDF, .png, .jpg
