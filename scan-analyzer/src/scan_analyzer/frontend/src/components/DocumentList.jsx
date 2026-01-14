@@ -37,7 +37,6 @@ export default function DocumentList({ documents, selectedIndex, onSelect, avail
     onLanguageChange(documents[docIdx].document_id, docIdx, e.target.value);
   };
 
-  // Check OCR status: 'no-ocr' | 'has-text' | 'no-text'
   const getOcrStatus = (doc) => {
     const ocrWasRun = doc.ocr_read || doc.pages?.some(page => page.ocrCompleted === true || page.ocr_completed === true);
     const hasAnyText = doc.pages?.some(page => page.text && page.text.trim().length > 0);
@@ -51,12 +50,10 @@ export default function DocumentList({ documents, selectedIndex, onSelect, avail
     }
   };
 
-  // Get documents that haven't been OCR'd yet
   const getDocumentsNeedingOcr = () => {
     return documents.filter(doc => getOcrStatus(doc) === 'no-ocr');
   };
 
-  // Handle "Recognize All" button click - same logic as PageViewer's handleRecognize
   const handleRecognizeAll = async () => {
     const docsNeedingOcr = getDocumentsNeedingOcr();
 

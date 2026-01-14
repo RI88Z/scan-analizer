@@ -19,17 +19,15 @@ export default function AIAssistantSection({ documents, sessionId }) {
     setError(null);
 
     try {
-      // Query RAG using the actual session ID
       const response = await apiClient.queryRAG(query, sessionId);
 
-      // Add to conversation history
       setConversationHistory(prev => [
         ...prev,
         { role: "user", text: query },
         { role: "assistant", text: response.answer }
       ]);
 
-      setQuery(""); // Clear input after successful query
+      setQuery("");
 
     } catch (err) {
       setError(err.message);

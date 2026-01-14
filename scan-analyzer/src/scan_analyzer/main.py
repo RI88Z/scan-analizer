@@ -129,8 +129,8 @@ class SessionResponse(BaseModel):
 class RenameSessionRequest(BaseModel):
     name: str
 
-# Session-based nested data structures
-uploaded_documents = {}  # session_id -> {document_id -> Document}
+
+uploaded_documents = {}
 
 
 def get_db():
@@ -251,7 +251,7 @@ def list_sessions(db: DBSession = Depends(get_db)):
 
     return [
         SessionResponse(
-            id=s.session_id,  # FIX: Changed s.id to s.session_id
+            id=s.session_id,
             name=s.name,
             created_at=s.created_at.isoformat() if s.created_at else "",
             updated_at=s.updated_at.isoformat() if s.updated_at else "",
@@ -269,7 +269,7 @@ def create_session(name: str = Form("New Session"), db: DBSession = Depends(get_
     db.commit()
     db.refresh(session)
     return SessionResponse(
-        id=session.session_id,  # FIX: Changed session.id to session.session_id
+        id=session.session_id,
         name=session.name,
         created_at=session.created_at.isoformat() if session.created_at else "",
         updated_at=session.updated_at.isoformat() if session.updated_at else "",
@@ -285,7 +285,7 @@ def get_session(session_id: str, db: DBSession = Depends(get_db)):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     return SessionResponse(
-        id=session.session_id,  # FIX: Changed session.id to session.session_id
+        id=session.session_id,
         name=session.name,
         created_at=session.created_at.isoformat() if session.created_at else "",
         updated_at=session.updated_at.isoformat() if session.updated_at else "",
@@ -336,7 +336,6 @@ def get_session_documents(session_id: str, db: DBSession = Depends(get_db)):
 
     result = []
     for doc in documents:
-        # FIX: Use doc.document_id not doc.id
         pages = page_repo.get_pages_by_document(doc.document_id)
         result.append({
             "document_id": doc.document_id,
@@ -502,7 +501,6 @@ async def get_document(
     db: DBSession = Depends(postgres_db.get_db)
 ):
     """Get document info"""
-    # First try in-memory
     if session_id in uploaded_documents and document_id in uploaded_documents[session_id]:
         document = uploaded_documents[session_id][document_id]
         return {
@@ -517,7 +515,6 @@ async def get_document(
             ]
         }
 
-    # Then try PostgreSQL
     document_repo = DocumentRepository(db)
     page_repo = PageRepository(db)
 
@@ -599,7 +596,6 @@ def list_documents(
     db: DBSession = Depends(get_db)
 ):
     """List documents for a specific session"""
-    # 1. Check in-memory first (for active session)
     session_docs = uploaded_documents.get(session_id, {})
     if session_docs:
         return {
@@ -616,15 +612,12 @@ def list_documents(
                 for doc in session_docs.values()
             ]
         }
-
-    # 2. Fallback to Database
     repo = DocumentRepository(db)
     docs = repo.get_documents_by_session(session_id)
 
     return {
         "documents": [
             {
-                # Handle both SQLAlchemy model (.id) and Pydantic/Dict keys
                 "document_id": str(getattr(doc, "id", "")),
                 "file_name": getattr(doc, "file_name", "Unknown Document"),
                 "page_count": getattr(doc, "page_count", 0),
@@ -892,14 +885,13 @@ def create_collection(collection_id: str = Form(...)):
 def query_rag(request: RAGQueryRequest, session_id: str = Depends(get_session_id)):
     """Query documents in the session's collection."""
     try:
-        # Use session_id from header, not from request body
         actual_session_id = session_id
 
         if not db_manager.collection_exists(actual_session_id):
-            # Try to create collection and index existing documents
+
             session_docs = uploaded_documents.get(actual_session_id, {})
             if session_docs:
-                # Index documents that have OCR text
+
                 docs_with_text = [
                     doc for doc in session_docs.values()
                     if any(page.text for page in doc.pages)

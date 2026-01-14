@@ -9,13 +9,12 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
 
   if (!page) return <div className="card">Select a page from the list.</div>;
 
-  // Handle both new uploads (with file object) and restored pages (without file object)
   const fileName = page.file?.name || page.file_name || `Page ${page.page_idx + 1}`;
   const fileType = page.file?.type || page.type || "unknown";
   const isImage = fileType.startsWith("image");
   const isPdf = fileType === "application/pdf" || fileName.toLowerCase().endsWith(".pdf");
   const hasPreview = page.url || page.file;
-  const isRestored = !page.file; // Document was restored from database
+  const isRestored = !page.file;
 
   const handleRecognize = async () => {
     setLoading(true);
@@ -24,16 +23,13 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
     try {
       console.log("Starting OCR for document_id:", page.document_id);
 
-      // Run OCR on the backend (uses document's configured language)
       const ocrResponse = await apiClient.processOCR(page.document_id);
       console.log("OCR response:", ocrResponse);
 
-      // Fetch the recognized text for all pages
       console.log("Fetching text for document_id:", page.document_id);
       const result = await apiClient.getDocumentText(page.document_id);
       console.log("Text fetch result:", result);
 
-      // Update all pages with their respective text
       if (result.pages && Array.isArray(result.pages)) {
         result.pages.forEach(pageData => {
           const text = pageData.text || "";
@@ -58,10 +54,8 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
     setError(null);
 
     try {
-      // Save to backend
       await apiClient.updatePageText(page.document_id, page.page_idx, editedText);
 
-      // Update frontend
       onUpdateText(page.document_id, page.page_idx, editedText);
 
       setIsEditing(false);
@@ -89,21 +83,18 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
       return <div style={{ whiteSpace: 'pre-wrap', wordWrap: 'break-word' }}>{text}</div>;
     }
 
-    // Sort matches by start position
     const sortedMatches = [...matches].sort((a, b) => a.start - b.start);
 
     const elements = [];
     let lastIndex = 0;
 
     sortedMatches.forEach((match, idx) => {
-      // Add text before the match
       if (match.start > lastIndex) {
         elements.push(
           <span key={`text-${idx}`}>{text.substring(lastIndex, match.start)}</span>
         );
       }
 
-      // Add highlighted match
       elements.push(
         <mark key={`mark-${idx}`} style={{ backgroundColor: 'rgba(255, 255, 0, 0.4)', borderRadius: '3px' }}>
           {text.substring(match.start, match.end)}
@@ -113,7 +104,6 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
       lastIndex = match.end;
     });
 
-    // Add remaining text
     if (lastIndex < text.length) {
       elements.push(
         <span key="text-end">{text.substring(lastIndex)}</span>
@@ -136,7 +126,6 @@ export default function PageViewer({ page, onUpdateText, onDownloadText, onTextS
   };
 
   const renderPreview = () => {
-    // If restored from database without preview URL
     if (isRestored && !page.url) {
       return (
         <div style={{

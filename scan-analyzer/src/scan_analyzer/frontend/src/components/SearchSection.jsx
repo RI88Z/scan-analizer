@@ -12,12 +12,10 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
 
   const prevDocCountRef = useRef(documents?.length || 0);
 
-  // Clear search results when a document is deleted
   useEffect(() => {
     const currentCount = documents?.length || 0;
     const prevCount = prevDocCountRef.current;
 
-    // If document count decreased (document deleted), clear everything
     if (currentCount < prevCount) {
       setSearchResults([]);
       setHasSearched(false);
@@ -29,7 +27,6 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
     prevDocCountRef.current = currentCount;
   }, [documents?.length, onSearchResults]);
 
-  // Check if any documents have recognized text
   const hasAnyRecognizedText = documents?.some(doc =>
     doc.pages?.some(page => page.text && page.text.trim().length > 0)
   );
@@ -48,24 +45,21 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
       const documentResults = [];
       const allMatches = {};
 
-      // Search through all documents
       for (let docIndex = 0; docIndex < documents.length; docIndex++) {
         const document = documents[docIndex];
         const pagesWithMatches = [];
         let totalMatchCount = 0;
 
-        // Search through all pages in this document
         for (let pageIndex = 0; pageIndex < document.pages.length; pageIndex++) {
           const page = document.pages[pageIndex];
           if (!page.text) continue;
 
-          // Use exact or semantic search based on type
           const matches = searchType === "exact"
             ? await apiClient.exactSearch(searchQuery, page.text, true)
             : await apiClient.semanticSearch(searchQuery, page.text, 'pol', 0, similarityThreshold);
 
           if (matches.length > 0) {
-            // Store matches for highlighting
+
             const matchKey = `${docIndex}-${pageIndex}`;
             allMatches[matchKey] = matches;
 
@@ -79,7 +73,6 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
           }
         }
 
-        // Add document to results if it has matches
         if (pagesWithMatches.length > 0) {
           documentResults.push({
             docIndex,
@@ -91,7 +84,6 @@ export default function SearchSection({ documents, selectedDocIndex, selectedPag
         }
       }
 
-      // Update parent component with all matches
       onSearchResults(allMatches);
       setSearchResults(documentResults);
     } catch (err) {
